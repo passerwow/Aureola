@@ -104,4 +104,162 @@ class SleepEventMapperTest {
         assertEquals(120L, summary.deepDuration.toMinutes())
         assertEquals(SleepValidity.VALID, summary.validity)
     }
+
+    @Test
+    fun `merges incremental overnight packets from 2026-12-15 log with 30m wakeup bridge and 10m REM`() {
+        val packet1 = listOf(
+            ProtocolSleepEvent(SleepStage.START, atLocal(2026, 12, 15, 2, 18)),
+            ProtocolSleepEvent(SleepStage.DEEP, atLocal(2026, 12, 15, 2, 37)),
+            ProtocolSleepEvent(SleepStage.LIGHT, atLocal(2026, 12, 15, 2, 53)),
+            ProtocolSleepEvent(SleepStage.DEEP, atLocal(2026, 12, 15, 3, 20)),
+            ProtocolSleepEvent(SleepStage.LIGHT, atLocal(2026, 12, 15, 3, 43)),
+            ProtocolSleepEvent(SleepStage.DEEP, atLocal(2026, 12, 15, 3, 57)),
+            ProtocolSleepEvent(SleepStage.LIGHT, atLocal(2026, 12, 15, 4, 18)),
+            ProtocolSleepEvent(SleepStage.WAKEUP, atLocal(2026, 12, 15, 4, 38)),
+        )
+        val packet2 = listOf(
+            ProtocolSleepEvent(SleepStage.START, atLocal(2026, 12, 15, 5, 8)),
+            ProtocolSleepEvent(SleepStage.DEEP, atLocal(2026, 12, 15, 5, 27)),
+            ProtocolSleepEvent(SleepStage.LIGHT, atLocal(2026, 12, 15, 5, 48)),
+            ProtocolSleepEvent(SleepStage.DEEP, atLocal(2026, 12, 15, 6, 8)),
+            ProtocolSleepEvent(SleepStage.LIGHT, atLocal(2026, 12, 15, 6, 29)),
+            ProtocolSleepEvent(SleepStage.MOVEMENT, atLocal(2026, 12, 15, 6, 59)),
+            ProtocolSleepEvent(SleepStage.LIGHT, atLocal(2026, 12, 15, 7, 9)),
+            ProtocolSleepEvent(SleepStage.WAKEUP, atLocal(2026, 12, 15, 7, 22)),
+        )
+
+        val firstNight = SleepEventMapper.toNightSegments(packet1, shanghai).single()
+        val secondNight = SleepEventMapper.toNightSegments(packet2, shanghai).single()
+        assertEquals(firstNight.dateEpochSec, secondNight.dateEpochSec)
+
+        val merged = SleepEventMapper.mergeWithExisting(
+            dateEpochSec = firstNight.dateEpochSec,
+            existingSegments = firstNight.segments,
+            incomingSegments = secondNight.segments,
+            zoneId = shanghai,
+        )
+        val summary = SleepCalculator.summarize(merged.segments)!!
+        assertEquals(atLocal(2026, 12, 15, 2, 18), summary.startTime)
+        assertEquals(atLocal(2026, 12, 15, 7, 22), summary.endTime)
+        assertEquals(304L, summary.totalDuration.toMinutes())
+        assertEquals(102L, summary.deepDuration.toMinutes())
+        assertEquals(162L, summary.lightDuration.toMinutes())
+        assertEquals(10L, summary.remDuration.toMinutes())
+        assertEquals(30L, summary.awakeDuration.toMinutes())
+        assertEquals(1, summary.awakeCount)
+        assertEquals(SleepValidity.VALID, summary.validity)
+    }
+
+    @Test
+    fun `separate afternoon nap packet does not overwrite or stretch morning main sleep`() {
+        val morning = SleepEventMapper.toNightSegments(
+            listOf(
+                ProtocolSleepEvent(SleepStage.START, atLocal(2026, 12, 15, 2, 18)),
+                ProtocolSleepEvent(SleepStage.DEEP, atLocal(2026, 12, 15, 3, 0)),
+                ProtocolSleepEvent(SleepStage.WAKEUP, atLocal(2026, 12, 15, 7, 22)),
+            ),
+            shanghai,
+        ).single()
+        val nap = SleepEventMapper.toNightSegments(
+            listOf(
+                ProtocolSleepEvent(SleepStage.START, atLocal(2026, 12, 15, 13, 0)),
+                ProtocolSleepEvent(SleepStage.WAKEUP, atLocal(2026, 12, 15, 13, 45)),
+            ),
+            shanghai,
+        ).single()
+
+        val merged = SleepEventMapper.mergeWithExisting(
+            dateEpochSec = morning.dateEpochSec,
+            existingSegments = morning.segments,
+            incomingSegments = nap.segments,
+            zoneId = shanghai,
+        )
+        assertEquals(45, merged.napMinutes)
+        val summary = SleepCalculator.summarize(merged.segments)!!
+        assertEquals(atLocal(2026, 12, 15, 2, 18), summary.startTime)
+        assertEquals(atLocal(2026, 12, 15, 7, 22), summary.endTime)
+        assertEquals(304L, summary.totalDuration.toMinutes())
+    }
+
+    @Test
+    fun `duplicate or subset packet re-delivery is idempotent`() {
+        val part1 = SleepEventMapper.toNightSegments(
+            listOf(
+                ProtocolSleepEvent(SleepStage.START, atLocal(2026, 12, 15, 2, 18)),
+                ProtocolSleepEvent(SleepStage.WAKEUP, atLocal(2026, 12, 15, 4, 38)),
+            ),
+            shanghai,
+        ).single()
+        val part2 = SleepEventMapper.toNightSegments(
+            listOf(
+                ProtocolSleepEvent(SleepStage.START, atLocal(2026, 12, 15, 5, 8)),
+                ProtocolSleepEvent(SleepStage.WAKEUP, atLocal(2026, 12, 15, 7, 22)),
+            ),
+            shanghai,
+        ).single()
+
+        val mergedOnce = SleepEventMapper.mergeWithExisting(part1.dateEpochSec, part1.segments, part2.segments, shanghai)
+        val mergedAgain = SleepEventMapper.mergeWithExisting(part1.dateEpochSec, mergedOnce.segments, part2.segments, shanghai)
+        val summary = SleepCalculator.summarize(mergedAgain.segments)!!
+        assertEquals(304L, summary.totalDuration.toMinutes())
+        assertEquals(30L, summary.awakeDuration.toMinutes())
+        assertEquals(1, summary.awakeCount)
+    }
+
+    @Test
+    fun `out-of-order incremental arrival merges identically`() {
+        val part1 = SleepEventMapper.toNightSegments(
+            listOf(
+                ProtocolSleepEvent(SleepStage.START, atLocal(2026, 12, 15, 2, 18)),
+                ProtocolSleepEvent(SleepStage.WAKEUP, atLocal(2026, 12, 15, 4, 38)),
+            ),
+            shanghai,
+        ).single()
+        val part2 = SleepEventMapper.toNightSegments(
+            listOf(
+                ProtocolSleepEvent(SleepStage.START, atLocal(2026, 12, 15, 5, 8)),
+                ProtocolSleepEvent(SleepStage.WAKEUP, atLocal(2026, 12, 15, 7, 22)),
+            ),
+            shanghai,
+        ).single()
+
+        val merged = SleepEventMapper.mergeWithExisting(part1.dateEpochSec, part2.segments, part1.segments, shanghai)
+        val summary = SleepCalculator.summarize(merged.segments)!!
+        assertEquals(atLocal(2026, 12, 15, 2, 18), summary.startTime)
+        assertEquals(atLocal(2026, 12, 15, 7, 22), summary.endTime)
+        assertEquals(304L, summary.totalDuration.toMinutes())
+        assertEquals(30L, summary.awakeDuration.toMinutes())
+    }
+
+    @Test
+    fun `short first half under 60m merges with later second half into valid night`() {
+        val shortFirst = SleepEventMapper.toNightSegments(
+            listOf(
+                ProtocolSleepEvent(SleepStage.START, atLocal(2026, 12, 14, 23, 30)),
+                ProtocolSleepEvent(SleepStage.WAKEUP, atLocal(2026, 12, 15, 0, 20)),
+            ),
+            shanghai,
+        ).single()
+        assertEquals(SleepValidity.DISCARD, SleepCalculator.summarize(shortFirst.segments)!!.validity)
+
+        val secondHalf = SleepEventMapper.toNightSegments(
+            listOf(
+                ProtocolSleepEvent(SleepStage.START, atLocal(2026, 12, 15, 0, 35)),
+                ProtocolSleepEvent(SleepStage.DEEP, atLocal(2026, 12, 15, 2, 0)),
+                ProtocolSleepEvent(SleepStage.WAKEUP, atLocal(2026, 12, 15, 7, 0)),
+            ),
+            shanghai,
+        ).single()
+
+        val merged = SleepEventMapper.mergeWithExisting(
+            shortFirst.dateEpochSec,
+            shortFirst.segments,
+            secondHalf.segments,
+            shanghai,
+        )
+        val summary = SleepCalculator.summarize(merged.segments)!!
+        assertEquals(450L, summary.totalDuration.toMinutes())
+        assertEquals(15L, summary.awakeDuration.toMinutes())
+        assertEquals(SleepValidity.VALID, summary.validity)
+    }
 }

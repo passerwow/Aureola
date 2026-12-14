@@ -84,11 +84,44 @@ object SleepEventMapper {
             .map { sameDay -> mergeSameDaySessions(sameDay, zoneId) }
     }
 
+    /**
+     * Merges already-persisted sleep segments for a sleep day with newly arrived segments from an
+     * incremental BLE SLEEP(6) packet, preserving earlier sessions and inserting WAKEUP bridges.
+     */
+    fun mergeWithExisting(
+        dateEpochSec: Long,
+        existingSegments: List<DomainSleepSegment>,
+        incomingSegments: List<DomainSleepSegment>,
+        zoneId: ZoneId,
+    ): MappedSleepNight {
+        if (existingSegments.isEmpty()) {
+            return MappedSleepNight(dateEpochSec = dateEpochSec, segments = incomingSegments)
+        }
+        if (incomingSegments.isEmpty()) {
+            return MappedSleepNight(dateEpochSec = dateEpochSec, segments = existingSegments)
+        }
+        val existingSession = RawNightSession(
+            dateEpochSec = dateEpochSec,
+            startTime = existingSegments.minOf { it.startTime },
+            endTime = existingSegments.maxOf { it.endTime },
+            segments = existingSegments,
+        )
+        val incomingSession = RawNightSession(
+            dateEpochSec = dateEpochSec,
+            startTime = incomingSegments.minOf { it.startTime },
+            endTime = incomingSegments.maxOf { it.endTime },
+            segments = incomingSegments,
+        )
+        return mergeSameDaySessions(listOf(existingSession, incomingSession), zoneId)
+    }
+
     private fun mergeSameDaySessions(
         sessions: List<RawNightSession>,
         zoneId: ZoneId,
     ): MappedSleepNight {
-        val sorted = sessions.sortedBy { it.startTime }
+        val sorted = sessions.sortedWith(
+            compareBy<RawNightSession> { it.startTime }.thenByDescending { it.endTime },
+        )
         // SleepDataViewNew.java: drop overlapping sessions (cur.start < prev.end) to avoid negative gaps.
         val filtered = ArrayList<RawNightSession>(sorted.size)
         var prevEnd: Instant? = null

@@ -38,6 +38,8 @@ import com.luckring.self.domain.OpticalProbeOutcome
 import com.luckring.self.domain.PeriodAggregator
 import com.luckring.self.domain.RingProgress
 import com.luckring.self.domain.SleepCalculator
+import com.luckring.self.domain.SleepSegment as DomainSleepSegment
+import com.luckring.self.domain.SleepStageType
 import com.luckring.self.domain.SleepValidity
 import com.luckring.self.domain.Spo2Sample
 import com.luckring.self.domain.UnitFormatter
@@ -1037,28 +1039,46 @@ class RingRepository(
         val targetSleep = Duration.ofMinutes(prefs.getUserGoals().targetSleepMinutes.toLong())
         val nights = SleepEventMapper.toNightSegments(events, zone)
         for (night in nights) {
-            val summary = SleepCalculator.summarize(night.segments, targetSleep = targetSleep) ?: continue
-            if (summary.validity == SleepValidity.DISCARD) {
-                logger.log("DATA", "discard sleep (<60m) date=${night.dateEpochSec} total=${summary.totalDuration.toMinutes()}m")
-                continue
+            val existingRows = database.sleepDao().getSegmentsForDate(LOCAL_USER_ID, night.dateEpochSec)
+            val existingDomain = existingRows.map { row ->
+                DomainSleepSegment(
+                    startTime = Instant.ofEpochSecond(row.startTime),
+                    endTime = Instant.ofEpochSecond(row.endTime),
+                    stage = SleepStageType.fromCode(row.sleepType),
+                )
             }
-            database.sleepDao().deleteSegmentsForDate(LOCAL_USER_ID, night.dateEpochSec)
+            val mergedNight = SleepEventMapper.mergeWithExisting(
+                dateEpochSec = night.dateEpochSec,
+                existingSegments = existingDomain,
+                incomingSegments = night.segments,
+                zoneId = zone,
+            )
+            val summary = SleepCalculator.summarize(mergedNight.segments, targetSleep = targetSleep) ?: continue
+            // Always persist raw segments so a <60m first half stays buffered for later merging.
+            database.sleepDao().deleteSegmentsForDate(LOCAL_USER_ID, mergedNight.dateEpochSec)
             database.sleepDao().insertSegments(
-                night.segments.map { seg ->
+                mergedNight.segments.map { seg ->
                     SleepDataTb(
                         userId = LOCAL_USER_ID,
                         devMac = mac,
                         startTime = seg.startTime.epochSecond,
                         endTime = seg.endTime.epochSecond,
                         sleepType = seg.stage.code,
-                        date = night.dateEpochSec,
+                        date = mergedNight.dateEpochSec,
                     )
                 },
             )
+            if (summary.validity == SleepValidity.DISCARD) {
+                logger.log(
+                    "DATA",
+                    "buffered short sleep (<60m) date=${mergedNight.dateEpochSec} total=${summary.totalDuration.toMinutes()}m mergedExisting=${existingRows.size}",
+                )
+                continue
+            }
             database.sleepDao().upsertDaySummary(
                 SleepDayDataTb(
                     userId = LOCAL_USER_ID,
-                    date = night.dateEpochSec,
+                    date = mergedNight.dateEpochSec,
                     startTime = summary.startTime.epochSecond,
                     endTime = summary.endTime.epochSecond,
                     totalDuration = summary.totalDuration.toMinutes().toInt(),
@@ -1073,7 +1093,7 @@ class RingRepository(
             )
             logger.log(
                 "DATA",
-                "saved sleep date=${night.dateEpochSec} total=${summary.totalDuration.toMinutes()}m validity=${summary.validity} score=${summary.sleepScore}",
+                "saved sleep date=${mergedNight.dateEpochSec} total=${summary.totalDuration.toMinutes()}m awake=${summary.awakeDuration.toMinutes()}m validity=${summary.validity} score=${summary.sleepScore} mergedExisting=${existingRows.size}",
             )
         }
     }
