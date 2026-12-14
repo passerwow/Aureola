@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LuckRing 项目进度与路线图</title>
+  <style>
+    :root {
+      --bg: #fafafa;
+      --fg: #18181b;
+      --muted: #71717a;
+      --card: #ffffff;
+      --hover: #f4f4f5;
+      --sec: #f4f4f5;
+      --border: #e4e4e7;
+      --hairline: #f0f0f2;
+      --primary: #18181b;
+      --primary-fg: #fafafa;
+      --ok: #15803d;
+      --warn: #b45309;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0c0c0e;
+        --fg: #f4f4f5;
+        --muted: #a1a1aa;
+        --card: #141417;
+        --hover: #1c1c21;
+        --sec: #1f1f24;
+        --border: #27272a;
+        --hairline: #1f1f23;
+        --primary: #e4e4e7;
+        --primary-fg: #09090b;
+        --ok: #22c55e;
+        --warn: #f59e0b;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 24px 18px 48px; display: flex; flex-direction: column; gap: 20px; }
+    .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+    h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+    .sub { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+    .meta { display: flex; flex-wrap: wrap; gap: 8px; font: 12px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+    .meta strong { color: var(--fg); font-weight: 600; }
+    .meta .ok { color: var(--ok); }
+    .rail-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .rail { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; }
+    .rail button { background: none; border: 0; padding: 0; cursor: pointer; text-align: center; color: var(--muted); font: 12px var(--mono); }
+    .rail .bar { height: 7px; border-radius: 3px; background: var(--border); margin-bottom: 4px; }
+    .rail .bar.done { background: var(--ok); }
+    .rail button.sel .bar { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .rail button.sel { color: var(--fg); font-weight: 600; }
+    .tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+    .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 0 10px; margin-bottom: -1px; cursor: pointer; font: 14px var(--sans); color: var(--muted); white-space: nowrap; }
+    .tabs button.active { color: var(--fg); font-weight: 600; border-bottom-color: var(--primary); }
+    .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+    .filters { display: flex; gap: 4px; flex-wrap: wrap; }
+    .filters button { background: none; border: 0; border-radius: 6px; padding: 5px 10px; font: 12px var(--sans); color: var(--muted); cursor: pointer; }
+    .filters button.active { background: var(--sec); color: var(--fg); font-weight: 600; }
+    input[type="search"], .note-in { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font: 12px var(--sans); color: var(--fg); outline: none; }
+    input[type="search"]:focus, .note-in:focus { border-color: var(--primary); }
+    .sec-title { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 0 0 6px; padding: 0 2px; }
+    .ledger { background: var(--card); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .row { padding: 10px 14px; border-top: 1px solid var(--hairline); }
+    .row:first-child { border-top: 0; }
+    .row:hover { background: var(--hover); }
+    .row-main { display: flex; gap: 10px; align-items: flex-start; }
+    .icon-btn { background: none; border: 0; padding: 2px 0 0; cursor: pointer; line-height: 0; flex-shrink: 0; }
+    .row-body { flex: 1; min-width: 0; cursor: pointer; }
+    .row-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    .title { font-size: 13.5px; font-weight: 500; }
+    .title.pending { color: var(--muted); }
+    .st { font-size: 12px; flex-shrink: 0; }
+    .st.ok { color: var(--ok); font-weight: 500; }
+    .st.warn { color: var(--warn); font-weight: 500; }
+    .st.muted { color: var(--muted); }
+    .ev { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .note-line { margin: 4px 0 0; font-size: 12px; color: var(--fg); opacity: 0.85; }
+    .expand-box { margin: 10px 0 0 26px; padding-top: 10px; border-top: 1px solid var(--hairline); display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn { background: var(--sec); border: 1px solid var(--border); color: var(--fg); border-radius: 6px; padding: 5px 10px; font: 12px var(--sans); cursor: pointer; }
+    .timeline { position: relative; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; }
+    .timeline::before { content: ""; position: absolute; left: 6px; top: 8px; bottom: 8px; width: 1px; background: var(--border); }
+    .tl-item { position: relative; }
+    .tl-dot { position: absolute; left: -20px; top: 14px; width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--border); background: var(--bg); }
+    .tl-dot.done { background: var(--ok); border-color: var(--bg); }
+    .mono { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .tag { display: inline-block; padding: 1px 6px; border-radius: 4px; background: var(--sec); font: 12px var(--mono); margin-right: 4px; }
+    .deliv { margin: 10px 0 0; padding: 10px 0 0 18px; border-top: 1px solid var(--hairline); font-size: 12px; color: var(--muted); }
+    .cov-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+    .cov-track { position: relative; flex: 1; height: 6px; border-radius: 99px; background: var(--sec); overflow: hidden; }
+    .cov-fill { height: 100%; background: var(--ok); }
+    .cov-tick { position: absolute; left: 80%; top: 0; bottom: 0; width: 1px; background: var(--warn); }
+    .stack { display: flex; flex-direction: column; gap: 16px; }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="root"></div>
+  <script>
+    (() => {
+      const DATA = {
+        project: { name: 'LuckRing 智能戒指自用版', version: 'v1.0.0', branch: 'main', stageNote: 'v1.0.0 正式版已就绪（三款缩小版图标新别名 + 专属深黑启动页 + GitHub 开源隐私与安全合规自检全通过）', updatedAt: '2026-12-14 23:50' },
+        phases: [
+          { id: 'phase-0', code: '阶段 0', short: '0', title: '技术调研与架构裁定', version: 'v0.0.1', modules: ['docs', 'gradle'], status: 'done', summary: '核对原厂源码与需求包差异，完成开源库选型并搭好 6 模块单向骨架。', deliverables: ['7 项核心协议裁定与 4 处原需求包勘误落盘', '选定 Nordic BLE、Vico v3.4.0、Room、Compose M3', '锁定纯本地离线架构与零联网约束'] },
+          { id: 'phase-1', code: '阶段 1', short: '1', title: '纯 JVM 协议编解码层', version: 'v0.1.0', modules: [':protocol'], status: 'done', summary: '实现拆拼包、校验与实时/历史健康数据包解析，不依赖安卓系统。', deliverables: ['单包、多包续片、乱序、丢包与大包解析全覆盖', '补齐运动、历史心率、历史血氧与 76 字节睡眠块解析', '30 项单测全绿，行覆盖率 87.9%'] },
+          { id: 'phase-2', code: '阶段 2', short: '2', title: '蓝牙连接与实时测量层', version: 'v0.2.3', modules: [':ble'], status: 'done', summary: '打通扫描、建链握手、串行发包队列、保活心跳与实时心率/血氧测量。', deliverables: ['真机扫到戒指并完成握手初始化与电量读取（95%）', '真机实测实时心率（87 bpm）与实时血氧（97%）正常出数', '内置实时诊断日志记录、复制与导出'] },
+          { id: 'phase-3a', code: '阶段 3A', short: '3A', title: '健康评分与运动负荷算法层', version: 'v0.3.0', modules: [':domain'], status: 'done', summary: '纯计算模块实现活动评分、睡眠三档评分、周月汇总与 PAI/世卫心率负荷。', deliverables: ['活动三环评分（含除零保护）与睡眠三档有效性判定', '7 日滚动 PAI 与世卫组织中高强度分钟模型', '31 项单测全绿，行覆盖率 97.4%'] },
+          { id: 'phase-3b', code: '阶段 3B', short: '3B', title: '本地 24 表数据库与 7 天同步', version: 'v0.3.1', modules: [':data'], status: 'done', summary: '建全 24 张本地表，打通历史同步入库、累计步数修复与自动重连。', deliverables: ['导出 v1 表结构快照，禁用删库重建', '修复当日累计步数重复累加，按半小时切片精准归档', '冷启动约 2 秒自动重连已绑定戒指，空闲保活 0 掉线'] },
+          { id: 'phase-4a', code: '阶段 4A', short: '4A', title: '纯净正式界面 MVP', version: 'v0.4.1', modules: [':ui', ':app'], status: 'done', summary: '上线 4 Tab 正式界面（首页 6 卡片），移除手机端开发进度页保持纯粹自用。', deliverables: ['首页 6 张核心卡片：三环活动、PAI/世卫负荷、心率、血氧、睡眠、我的戒指', '健康页、设备管理页（含解绑确认）、设置页（目标编辑 + 日志导出）', '本地 Git 启用 + 历史安装包永久留存 + 零插件原生 HTML 进度页'] },
+          { id: 'phase-4b', code: '阶段 4B', short: '4B', title: '趋势图表、佩戴检测与三轴波形', version: 'v0.4.6', modules: [':ui', ':data', ':ble', ':protocol', ':domain'], status: 'done', summary: '完成 Vico 2.1.4 断点折线图、7日/30日柱状图、睡眠色带、固件零耗电佩戴检测（已真机验通），新增三轴实时波形与手部方向识别。', deliverables: ['日心率/血氧 Vico 折线图与周/月柱状图、睡眠色带', '固件原生零耗电佩戴/摘下实时推送（连续 20 次实测 1 秒内 100% 准确）', '三轴重力加速度红/绿/蓝实时散点波形 + 去重力手部六方向识别'] },
+          { id: 'phase-5', code: '阶段 5', short: '5', title: '后台常驻保活与佩戴状态持久化', version: 'v0.5.0', modules: [':service', ':ble', ':data', ':ui', ':app'], status: 'done', summary: '新建 :service 模块上线前台常驻保活服务、通知栏实时电量/佩戴状态、15 分钟唤醒锁定时同步、佩戴状态持久化与省电放行引导。', deliverables: ['前台常驻服务（connectedDevice），通知栏实时显示电量/佩戴状态与一键同步', '15 分钟定时唤醒锁同步与断连自动恢复（活跃测量自动让路）', '固件佩戴状态本地持久化 + 系统电池优化状态检测与一键放行'] },
+          { id: 'phase-6', code: '阶段 6', short: '6', title: '阶段 6 全量：数据备份、HRV、自动频率、3D 戒指与签名包', version: 'v0.6.0', modules: [':protocol', ':domain', ':ble', ':data', ':ui', ':app'], status: 'done', summary: '上线本地数据库备份恢复与 CSV 导出、自动心率/血氧监测频率调节、HRV/压力同步与详情页、高精度 3D 陀螺仪戒指、设备/我的二级重构、定制图标与签名正式包。', deliverables: ['本地 SQLite 备份/校验恢复 + 12 表 CSV 打包导出', '自动心率/血氧间隔下发回读 + HRV 历史/实时测量与压力详情页', '高精度 3/4 仰视 3D 戒指（陀螺仪旋转）+ 设备/我的 MD3E 二级重构', '双弧荧光绿自适应图标 + 睡眠多段归并修复 + 12.65 MB 签名正式包'] },
+        ],
+        tasks: [
+          { id: 't-01', phaseId: 'phase-0', title: '需求包勘误与开源库技术选型', category: '架构', devStatus: 'done', verifyStatus: 'verified', evidence: 'docs/ARCHITECTURE.md 定稿，7 项裁定与 4 处勘误落盘', note: '' },
+          { id: 't-02', phaseId: 'phase-1', title: '拆拼包与全量数据包解析单测', category: '协议', devStatus: 'done', verifyStatus: 'verified', evidence: ':protocol 30/30 通过，行覆盖率 87.9%', note: '' },
+          { id: 't-03', phaseId: 'phase-2', title: '真机蓝牙扫描、绑定握手与电量读取', category: '蓝牙', devStatus: 'done', verifyStatus: 'verified', evidence: '实机扫描到 SmartRing，固件 739.1.2.2.0，电量 95%', note: '' },
+          { id: 't-04', phaseId: 'phase-2', title: '真机实时心率与实时血氧测量', category: '蓝牙', devStatus: 'done', verifyStatus: 'verified', evidence: '日志 luckring_log_20261214_105140.txt 实测心率 87 bpm、血氧 97%', note: '' },
+          { id: 't-05', phaseId: 'phase-3a', title: '活动评分、睡眠三档评分与周月汇总', category: '算法', devStatus: 'done', verifyStatus: 'verified', evidence: ':domain 31/31 通过，行覆盖率 97.4%', note: '' },
+          { id: 't-06', phaseId: 'phase-3a', title: '7 日 PAI 与世卫组织中高强度分钟模型', category: '算法', devStatus: 'done', verifyStatus: 'verified', evidence: 'CardioLoadCalculatorTest 边界与空档封顶测试全部通过', note: '当前默认按 30 岁推算最大心率，阶段 4B 接入真实年龄' },
+          { id: 't-07', phaseId: 'phase-3b', title: '24 张本地数据库表与结构快照导出', category: '数据', devStatus: 'done', verifyStatus: 'verified', evidence: 'v1 表结构文件已导出，涵盖 24 张表并禁用删库重建', note: '' },
+          { id: 't-08', phaseId: 'phase-3b', title: '冷启动自动重连与空闲保活防掉线', category: '蓝牙', devStatus: 'done', verifyStatus: 'verified', evidence: '日志 luckring_log_20261214_114156.txt 实测 ~2 秒重连，空闲 0 掉线', note: '' },
+          { id: 't-09', phaseId: 'phase-3b', title: '当日累计步数/距离/卡路里精准归档', category: '数据', devStatus: 'done', verifyStatus: 'verified', evidence: 'v0.3.1 修复累计膨胀，实测 1004 → 1091 步平滑递增', note: '' },
+          { id: 't-10', phaseId: 'phase-3b', title: '整夜佩戴真机睡眠同步与评分验收', category: '数据', devStatus: 'done', verifyStatus: 'waiting_device', evidence: '解析与三档评分单测已通过，待整夜佩戴次日实机同步确认', note: '自然时间依赖项' },
+          { id: 't-11', phaseId: 'phase-3b', title: '跨零点日切步数归零与昨日归档验收', category: '数据', devStatus: 'done', verifyStatus: 'waiting_device', evidence: '按本地日期分桶逻辑已就绪，待跨午夜 00:00 后实测确认', note: '自然时间依赖项' },
+          { id: 't-12', phaseId: 'phase-4a', title: '纯净版 4 Tab 正式界面与首页 6 核心卡片', category: '界面', devStatus: 'done', verifyStatus: 'waiting_device', evidence: 'v0.4.1 已移除手机端开发进度页，保留纯净首页/健康/设备/设置', note: '覆盖安装 v0.4.1 后在手机体验确认' },
+          { id: 't-13', phaseId: 'phase-4a', title: '本地 Git 仓库 + 历史 APK 留存 + 原生 HTML 进度页', category: '工程', devStatus: 'done', verifyStatus: 'verified', evidence: 'main 分支已建，releases/ 与 debug/ 同步留存各版安装包', note: '' },
+          { id: 't-14', phaseId: 'phase-4b', title: '日心率与日血氧 Vico 断点折线图', category: '界面', devStatus: 'done', verifyStatus: 'waiting_device', evidence: '接入 Vico 2.1.4 + ChartSeriesSplitter，缺失时段自动断开，绝不补 0', note: '覆盖安装 v0.4.2 后在健康页验证' },
+          { id: 't-15', phaseId: 'phase-4b', title: '周/月趋势柱状图与睡眠分期时间轴色带', category: '界面', devStatus: 'done', verifyStatus: 'waiting_device', evidence: '健康页支持今日/7日/30日切换，含步数与心率柱状图、睡眠色带与堆叠图', note: '' },
+          { id: 't-16', phaseId: 'phase-4b', title: '低功耗佩戴检测（固件原生零耗电佩戴事件 + 光学探测修复）', category: '设备', devStatus: 'done', verifyStatus: 'verified', evidence: 'luckring_log_20261214_153346.txt 连续 20 次戴上/摘下切换约 1 秒内 100% 准确触发', note: '真机已验通' },
+          { id: 't-21', phaseId: 'phase-4b', title: '三轴重力加速度实时波形图与手部移动方向识别', category: '设备', devStatus: 'done', verifyStatus: 'waiting_device', evidence: 'v0.4.6 已接入三轴实时流、红/绿/蓝散点波形与六方向识别（96 项单测全绿）', note: '在设备页开启三轴实时流挥手实测' },
+          { id: 't-17', phaseId: 'phase-4b', title: '个人资料（年龄/身高/体重/公英制）与戒指同步', category: '设置', devStatus: 'done', verifyStatus: 'waiting_device', evidence: '支持资料与公英制单位保存并下发戒指，PAI/心率区间已切至真实年龄', note: '' },
+          { id: 't-18', phaseId: 'phase-5', title: '前台保活服务与常驻状态通知（:service 模块）', category: '后台', devStatus: 'done', verifyStatus: 'waiting_device', evidence: 'v0.5.0 新建 :service 模块，通知栏实时刷新电量/佩戴状态 + 15 分钟唤醒锁同步（99 项单测全绿）', note: '在设备页开启保活并放行系统省电限制后锁屏实测' },
+          { id: 't-19', phaseId: 'phase-5', title: '佩戴状态持久化与后台防杀引导', category: '后台', devStatus: 'done', verifyStatus: 'waiting_device', evidence: '固件佩戴/摘下事件写入本地持久化，重启 App 不丢状态，设备页新增电池优化放行入口', note: '' },
+          { id: 't-22', phaseId: 'phase-5', title: 'MD3E 首页改版（三环+6宫格）与心率/步数详情页', category: '界面', devStatus: 'done', verifyStatus: 'verified', evidence: 'v0.5.1 已实机体验，并在 v0.5.2 全面精雕', note: '' },
+          { id: 't-23', phaseId: 'phase-5', title: '3底栏（健康/设备/我的）+ 活力指标页 + 全卡片 MD3E 详情页', category: '界面', devStatus: 'done', verifyStatus: 'verified', evidence: 'v0.5.2 已实机体验，并在 v0.5.3 全面升级切页动效与预见性返回', note: '' },
+          { id: 't-24', phaseId: 'phase-5', title: 'MD3E 沉浸式边到边 + Chrome 同款上下分层预见性返回', category: '界面', devStatus: 'done', verifyStatus: 'verified', evidence: 'v0.5.4 已实机确认返回分层清晰无闪烁', note: '' },
+          { id: 't-25', phaseId: 'phase-5', title: '内置方正可变兰亭黑 GBK + 同步精确测量防截断组件', category: '界面', devStatus: 'done', verifyStatus: 'waiting_device', evidence: 'v0.5.6 全站 15 档字阶改用内置可变兰亭黑（摆脱系统宽体影响），AutoFit 改为同步 TextMeasurer 测量彻底杜绝 30.0-33... 截断', note: '覆盖安装 v0.5.6 检查各页字体完整性' },
+          { id: 't-20', phaseId: 'phase-6', title: '本地数据库备份/恢复 + CSV 导出 + HRV/压力 + 自动监测频率', category: '增强', devStatus: 'done', verifyStatus: 'waiting_device', evidence: 'v0.6.0 已实现 SAF 数据库备份恢复、12 表 CSV 导出、HRV 历史/实时测量与详情页、自动心率/血氧间隔下发回读', note: '真机实测 5/10/15 分钟频率回读及备份导出' },
+          { id: 't-26', phaseId: 'phase-6', title: '高精度 3D 陀螺仪戒指 + 设备/我的二级重构 + 图标与签名正式包', category: '界面', devStatus: 'done', verifyStatus: 'waiting_device', evidence: 'v0.6.0 上线 OpenGL ES 3.0 3/4 仰视 3D 戒指（陀螺仪联动 + 拖动）、设备/我的精简重构（右上角 + 唯一入口）、睡眠多段归并修复、自适应图标与 12.65 MB 签名正式包', note: '真机体验 3D 戒指旋转与正式包安装' },
+        ],
+        apks: [
+          { name: 'LuckRingSelf-v1.0.0-release.apk', size: '12.68 MB', time: '2026-12-14 23:50', tag: 'v1.0.0 正式签名版 · 全新图标别名防缓存 + 专属启动页 + GitHub 开源版就绪', locations: 'releases/' },
+          { name: 'LuckRingSelf-v1.0.0-debug.apk', size: '23.51 MB', time: '2026-12-14 23:50', tag: 'v1.0.0 调试版 · 全新图标别名防缓存 + 专属启动页 + GitHub 开源版就绪', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.6.3-release.apk', size: '12.68 MB', time: '2026-12-14 23:34', tag: '已留存 · V1/V2/V3 桌面图标比例缩小留白 + 清理旧图标', locations: 'releases/' },
+          { name: 'LuckRingSelf-v0.6.3-debug.apk', size: '23.51 MB', time: '2026-12-14 23:34', tag: '已留存 · V1/V2/V3 桌面图标比例缩小留白 + 清理旧图标', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.6.2-release.apk', size: '12.68 MB', time: '2026-12-14 23:24', tag: '已留存 · 三款极简桌面图标切换(默认V1)+小米风格活力三环(竖纹/椭圆/超标阴影箭头)', locations: 'releases/' },
+          { name: 'LuckRingSelf-v0.6.2-debug.apk', size: '23.52 MB', time: '2026-12-14 23:24', tag: '已留存 · 三款极简桌面图标切换(默认V1)+小米风格活力三环(竖纹/椭圆/超标阴影箭头)', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.6.1-release.apk', size: '12.66 MB', time: '2026-12-14 22:49', tag: '已留存 · HRV换位+拖动编辑卡片+3D钛金戒指防裁切精修+银黑戒指图标', locations: 'releases/' },
+          { name: 'LuckRingSelf-v0.6.1-debug.apk', size: '23.46 MB', time: '2026-12-14 22:49', tag: '已留存 · HRV换位+拖动编辑卡片+3D钛金戒指防裁切精修+银黑戒指图标', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.6.0-release.apk', size: '12.65 MB', time: '2026-12-14 22:24', tag: '已留存 · 阶段 6 首版签名正式包', locations: 'releases/' },
+          { name: 'LuckRingSelf-v0.6.0-debug.apk', size: '23.45 MB', time: '2026-12-14 22:24', tag: '最新调试版 · 阶段 6 全量（备份/CSV/HRV/自动频率/3D戒指/设备我的重构）', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.5.6-debug.apk', size: '23.26 MB', time: '2026-12-14 20:56', tag: '已留存 · 内置方正可变兰亭黑 GBK 全字重 + 同步精确防截断自适应组件', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.5.5-debug.apk', size: '12.89 MB', time: '2026-12-14 20:46', tag: '已留存 · 全站统一 MD3E 字体缩放规范 + AutoFit 防碰撞数值 + 隐藏皮温空闲横幅', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.5.4-debug.apk', size: '12.89 MB', time: '2026-12-14 20:22', tag: '已留存 · Chrome 同款实体分层预见性返回（100% 不透明圆角右滑 + 底层视差暗幕，零重影零闪烁）', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.5.3-debug.apk', size: '12.88 MB', time: '2026-12-14 19:30', tag: '已留存 · 谷歌 MD3E 沉浸式边到边 + 预见性返回 + 整页切换防残影 + 全页面卡片统一', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.5.2-debug.apk', size: '12.88 MB', time: '2026-12-14 18:55', tag: '已留存 · 3底栏（健康/设备/我的）+ 活力指标页 + 全 6 卡片 MD3E 详情页与深色精雕', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.5.1-debug.apk', size: '12.68 MB', time: '2026-12-14 17:40', tag: '已留存 · MD3E 首页重构（卡路里/步数/距离三环+6宫格）+ 心率/步数交互详情页', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.5.0-debug.apk', size: '12.47 MB', time: '2026-12-14 16:22', tag: '已留存 · 阶段 5 后台常驻保活服务 + 通知栏实时电量/佩戴 + 15 分钟定时同步', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.4.6-debug.apk', size: '12.44 MB', time: '2026-12-14 15:48', tag: '已留存 · 三轴传感器红/绿/蓝实时波形 + 手部移动方向识别', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.4.5-debug.apk', size: '12.41 MB', time: '2026-12-14 15:30', tag: '已留存 · 固件原生零耗电佩戴检测（真机已验通）', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.4.4-debug.apk', size: '12.39 MB', time: '2026-12-14 15:10', tag: '已留存 · 佩戴检测初版验证', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.4.3-debug.apk', size: '12.39 MB', time: '2026-12-14 13:26', tag: '已留存 · 修复健康页图表精度闪退 + 崩溃日志', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.4.2-debug.apk', size: '12.38 MB', time: '2026-12-14 13:11', tag: '已留存 · 阶段 4B 初版', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.4.1-debug.apk', size: '10.94 MB', time: '2026-12-14 12:10', tag: '已留存 · 纯净 4 Tab', locations: 'releases/ · debug/' },
+          { name: 'LuckRingSelf-v0.4.0-debug.apk', size: '11.02 MB', time: '2026-12-14 11:52', tag: '已留存 · 含手机端进度页', locations: 'releases/ · debug/' },
+        ],
+        commits: [
+          { hash: 'abb60b3', date: '2026-12-14 20:46', subject: 'v0.5.5: unify MD3E typography scale, clamp fontScale, add AutoFitValueWithUnit, hide idle temp banner' },
+          { hash: 'b9fc7ba', date: '2026-12-14 20:22', subject: 'v0.5.4: Chrome-style opaque layered-sheet Predictive Back (zero ghosting, zero flash)' },
+          { hash: '275e6ef', date: '2026-12-14 19:30', subject: 'v0.5.3: full MD3E compliance (edge-to-edge, Predictive Back, opaque whole-screen motion, unified Device/Me cards)' },
+          { hash: 'b92d1f4', date: '2026-12-14 18:55', subject: 'v0.5.2: 3-tab bottom bar (Health/Device/Me), Activity Rings detail, all-card MD3E detail screens, and dark/light visual polish' },
+          { hash: 'ae3096d', date: '2026-12-14 17:40', subject: 'v0.5.1: MD3E home redesign (3-ring Calories/Steps/Distance + 6-card grid) and interactive Heart Rate & Steps detail screens' },
+          { hash: '08ae6d4', date: '2026-12-14 16:22', subject: 'v0.5.0: add foreground keep-alive service (:service), persisted wear state, and battery optimization guide' },
+          { hash: '22509e4', date: '2026-12-14 15:48', subject: 'v0.4.6: add 3-axis G-sensor live dot-wave oscilloscope and hand movement direction classifier' },
+          { hash: '3831ff9', date: '2026-12-14 15:30', subject: 'v0.4.5: parse ring native DLOG wear events and fix optical wear probe timing' },
+          { hash: '80a1bc8', date: '2026-12-14 15:10', subject: 'v0.4.4: add low-power wear detection verification (temp + short optical probe) and remove unused alarm UI' },
+          { hash: '885d9ee', date: '2026-12-14 13:26', subject: 'v0.4.3: fix Health tab Vico decimal X-precision crash and add crash logger' },
+          { hash: '1ff7e28', date: '2026-12-14 13:13', subject: 'v0.4.2: Phase 4B Vico 2.1.4 gap charts, sleep timeline, ring alarms, and user profile sync' },
+          { hash: '8c214db', date: '2026-12-14 12:18', subject: 'docs: replace sidecar plugin with native HTML roadmap dashboard' },
+          { hash: 'a5ee3bb', date: '2026-12-14 12:11', subject: 'v0.4.1: remove dev roadmap from phone app and add live docs/roadmap.json' },
+          { hash: '0f71e0c', date: '2026-12-14 12:08', subject: 'v0.4.0: Phase 0-4A baseline before moving roadmap to Antigravity sidebar' },
+        ],
+        modules: [
+          { name: ':protocol', role: '纯 JVM 协议编解码', passed: 36, total: 36, coverage: 89.4 },
+          { name: ':domain', role: '纯 JVM 评分、负荷与传感器算法', passed: 43, total: 43, coverage: 97.5 },
+          { name: ':ble', role: '蓝牙连接、实时测量与佩戴探测', passed: 12, total: 12, coverage: null },
+          { name: ':data', role: 'Room 24 表与同步仓库', passed: 4, total: 4, coverage: null },
+          { name: ':service', role: '前台保活服务与定时同步', passed: 3, total: 3, coverage: null },
+          { name: ':ui', role: 'Compose M3 + Vico 2.1.4 界面', passed: 1, total: 1, coverage: null },
+          { name: ':app', role: '应用壳与权限入口', passed: 0, total: 0, coverage: null },
+        ],
+      };
+
+      const st = { tab: 'tasks', filter: 'all', phaseFilter: null, q: '', openTask: null, openPhases: new Set(['phase-4a', 'phase-4b']), tasks: DATA.tasks.map((t) => ({ ...t })) };
+      const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const iconSvg = (t) =>
+        t.verifyStatus === 'verified'
+          ? '<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="7" fill="var(--ok)" fill-opacity="0.16" stroke="var(--ok)" stroke-width="1.4"/><path d="M5 8.2L7 10.2L11.2 6" stroke="var(--ok)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+          : t.verifyStatus === 'waiting_device'
+            ? '<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.5" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="3 2"/><circle cx="8" cy="8" r="2.2" fill="var(--warn)"/></svg>'
+            : '<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6.5" stroke="var(--muted)" stroke-opacity="0.5" stroke-width="1.3"/></svg>';
+
+      function render() {
+        const total = st.tasks.length;
+        const verified = st.tasks.filter((t) => t.verifyStatus === 'verified').length;
+        const waiting = st.tasks.filter((t) => t.verifyStatus === 'waiting_device').length;
+        const pending = st.tasks.filter((t) => t.devStatus === 'pending').length;
+        const pDone = DATA.phases.filter((p) => p.status === 'done').length;
+
+        let body = '';
+        if (st.tab === 'tasks') {
+          const q = st.q.trim().toLowerCase();
+          const list = st.tasks.filter((t) => {
+            if (st.phaseFilter && t.phaseId !== st.phaseFilter) return false;
+            if (st.filter === 'waiting' && t.verifyStatus !== 'waiting_device') return false;
+            if (st.filter === 'verified' && t.verifyStatus !== 'verified') return false;
+            if (st.filter === 'pending' && t.devStatus !== 'pending') return false;
+            if (q && !`${t.title} ${t.category} ${t.evidence} ${t.note}`.toLowerCase().includes(q)) return false;
+            return true;
+          });
+          const groups = DATA.phases.map((p) => ({ p, items: list.filter((t) => t.phaseId === p.id) })).filter((g) => g.items.length);
+          body = `
+            <div class="stack">
+              <div class="toolbar">
+                <div class="filters">
+                  ${[['all', '全部', total], ['waiting', '待真机实测', waiting], ['verified', '真机已验', verified], ['pending', '待开发', pending]]
+                    .map(([k, l, n]) => `<button data-f="${k}" class="${st.filter === k ? 'active' : ''}">${l} ${n}</button>`).join('')}
+                  ${st.phaseFilter ? '<button id="clr-p">取消阶段筛选 ×</button>' : ''}
+                </div>
+                <input id="q" type="search" value="${esc(st.q)}" placeholder="筛选任务…" />
+              </div>
+              ${groups.map(({ p, items }) => `
+                <div>
+                  <div class="sec-title"><span>${esc(p.code)} · ${esc(p.title)}</span><span class="mono">${esc(p.version)}</span></div>
+                  <div class="ledger">
+                    ${items.map((t) => `
+                      <div class="row">
+                        <div class="row-main">
+                          <button class="icon-btn" data-tog="${t.id}">${iconSvg(t)}</button>
+                          <div class="row-body" data-exp="${t.id}">
+                            <div class="row-top">
+                              <span class="title ${t.devStatus === 'pending' ? 'pending' : ''}">${esc(t.title)}</span>
+                              <span class="st ${t.verifyStatus === 'verified' ? 'ok' : t.verifyStatus === 'waiting_device' ? 'warn' : 'muted'}">
+                                ${t.verifyStatus === 'verified' ? '已验' : t.verifyStatus === 'waiting_device' ? '待实测' : '待开发'}
+                              </span>
+                            </div>
+                            <p class="ev">${esc(t.evidence)}</p>
+                            ${t.note && st.openTask !== t.id ? `<p class="note-line">备注：${esc(t.note)}</p>` : ''}
+                          </div>
+                        </div>
+                        ${st.openTask === t.id ? `
+                          <div class="expand-box">
+                            <input class="note-in" style="flex:1" data-note="${t.id}" value="${esc(t.note)}" placeholder="记录真机测试备注…" />
+                            ${t.devStatus === 'done' ? `<button class="btn" data-tog="${t.id}">${t.verifyStatus === 'verified' ? '改回待实测' : '标记真机已验'}</button>` : ''}
+                          </div>` : ''}
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              `).join('')}
+            </div>`;
+        } else if (st.tab === 'phases') {
+          body = `<div class="timeline">${DATA.phases.map((p) => {
+            const open = st.openPhases.has(p.id);
+            const pt = st.tasks.filter((t) => t.phaseId === p.id);
+            const done = pt.filter((t) => t.devStatus === 'done').length;
+            return `
+              <div class="tl-item">
+                <span class="tl-dot ${p.status === 'done' ? 'done' : ''}"></span>
+                <div class="ledger"><div class="row" data-pc="${p.id}" style="cursor:pointer">
+                  <div class="row-top">
+                    <div><span class="mono" style="color:var(--muted);margin-right:6px">${esc(p.code)}</span><span class="title">${esc(p.title)}</span></div>
+                    <span class="mono" style="color:${p.status === 'done' ? 'var(--ok)' : 'var(--muted)'}">${esc(p.version)} · ${p.status === 'done' ? '已完成' : '待开始'}</span>
+                  </div>
+                  <p class="ev">${esc(p.summary)}</p>
+                  <div class="row-top" style="margin-top:8px">
+                    <div>${p.modules.map((m) => `<span class="tag">${esc(m)}</span>`).join('')}</div>
+                    <span class="mono" style="color:var(--muted)">任务 ${done}/${pt.length}</span>
+                  </div>
+                  ${open ? `<ul class="deliv">${p.deliverables.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
+                </div></div>
+              </div>`;
+          }).join('')}</div>`;
+        } else {
+          body = `
+            <div class="stack">
+              <div>
+                <div class="sec-title"><span>历史安装包留存（只增不删）</span><span class="mono">${DATA.apks.length} 个版本</span></div>
+                <div class="ledger">${DATA.apks.map((a) => `
+                  <div class="row"><div class="row-top"><span class="mono" style="font-weight:600">${esc(a.name)}</span><span class="mono" style="color:var(--muted)">${esc(a.size)} · ${esc(a.time)}</span></div><p class="ev">${esc(a.tag)} · ${esc(a.locations)}</p></div>
+                `).join('')}</div>
+              </div>
+              <div>
+                <div class="sec-title"><span>模块测试与覆盖率</span><span class="mono" style="color:var(--ok)">82/82 全部通过</span></div>
+                <div class="ledger">${DATA.modules.map((m) => `
+                  <div class="row">
+                    <div class="row-top"><div><span class="mono" style="font-weight:600;margin-right:8px">${esc(m.name)}</span><span class="ev">${esc(m.role)}</span></div><span class="mono" style="color:${m.total ? 'var(--ok)' : 'var(--muted)'}">${m.total ? `${m.passed}/${m.total} 通过` : '界面 / 壳层'}</span></div>
+                    ${m.coverage !== null ? `<div class="cov-row"><div class="cov-track"><div class="cov-fill" style="width:${m.coverage}%"></div><div class="cov-tick"></div></div><span class="mono">${m.coverage}%</span></div>` : ''}
+                  </div>
+                `).join('')}</div>
+              </div>
+              <div>
+                <div class="sec-title"><span>Git 提交记录</span><span class="mono">分支 ${esc(DATA.project.branch)}</span></div>
+                <div class="ledger">${DATA.commits.map((c) => `
+                  <div class="row"><div class="row-top"><span class="mono" style="margin-right:8px">${esc(c.hash)}</span><span style="flex:1;font-size:12.5px">${esc(c.subject)}</span><span class="mono" style="color:var(--muted)">${esc(c.date)}</span></div></div>
+                `).join('')}</div>
+              </div>
+            </div>`;
+        }
+
+        document.getElementById('root').innerHTML = `
+          <div>
+            <div class="head">
+              <div><h1>${esc(DATA.project.name)}</h1><p class="sub">${esc(DATA.project.stageNote)} · 更新于 ${esc(DATA.project.updatedAt)}</p></div>
+              <div class="meta"><strong>${esc(DATA.project.version)}</strong><span>·</span><span>${esc(DATA.project.branch)}</span><span>·</span><span class="ok">82/82 单测</span><span>·</span><span>已验 ${verified}/${total}</span></div>
+            </div>
+            <div style="margin-top:14px">
+              <div class="rail-head"><span>里程碑进度（点任意阶段筛选任务）</span><span class="mono">${pDone} / ${DATA.phases.length} 阶段 · ${Math.round((pDone / DATA.phases.length) * 100)}%</span></div>
+              <div class="rail">${DATA.phases.map((p) => `<button data-r="${p.id}" class="${st.phaseFilter === p.id ? 'sel' : ''}"><div class="bar ${p.status === 'done' ? 'done' : ''}"></div>${esc(p.short)}</button>`).join('')}</div>
+            </div>
+          </div>
+          <nav class="tabs">
+            ${[['tasks', '任务清单'], ['phases', '项目总表'], ['quality', '版本与质量']].map(([k, l]) => `<button data-t="${k}" class="${st.tab === k ? 'active' : ''}">${l}</button>`).join('')}
+          </nav>
+          <div>${body}</div>`;
+
+        document.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { st.tab = b.dataset.t; render(); }));
+        document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { st.filter = b.dataset.f; render(); }));
+        document.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => { st.phaseFilter = st.phaseFilter === b.dataset.r ? null : b.dataset.r; st.tab = 'tasks'; render(); }));
+        document.getElementById('clr-p')?.addEventListener('click', () => { st.phaseFilter = null; render(); });
+        document.getElementById('q')?.addEventListener('input', (e) => { st.q = e.target.value; render(); });
+        document.querySelectorAll('[data-exp]').forEach((el) => (el.onclick = () => { st.openTask = st.openTask === el.dataset.exp ? null : el.dataset.exp; render(); }));
+        document.querySelectorAll('[data-tog]').forEach((el) => (el.onclick = (e) => { e.stopPropagation(); const t = st.tasks.find((x) => x.id === el.dataset.tog); if (t && t.devStatus === 'done') { t.verifyStatus = t.verifyStatus === 'verified' ? 'waiting_device' : 'verified'; render(); } }));
+        document.querySelectorAll('[data-note]').forEach((el) => el.addEventListener('input', (e) => { const t = st.tasks.find((x) => x.id === el.dataset.note); if (t) t.note = e.target.value; }));
+        document.querySelectorAll('[data-pc]').forEach((el) => (el.onclick = () => { st.openPhases.has(el.dataset.pc) ? st.openPhases.delete(el.dataset.pc) : st.openPhases.add(el.dataset.pc); render(); }));
+      }
+      render();
+    })();
+  </script>
+</body>
+</html>

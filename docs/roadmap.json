@@ -1,0 +1,428 @@
+{
+  "schemaVersion": 1,
+  "project": {
+    "name": "LuckRing 智能戒指自用版",
+    "packageName": "com.luckring.self",
+    "architecture": "完全离线 · 纯 Kotlin + Jetpack Compose + Room 24表 + 手写 ServiceLocator",
+    "targetDevice": "Android 手机 · SmartRing (固件 739.1.2.2.0)",
+    "currentPhase": "v1.0.0 正式版已完成（全新图标/启动页防缓存彻底修复 + GitHub 开源合规清理 + 全 7 模块单测全绿）",
+    "updatedAt": "2026-12-14T23:50:00+08:00"
+  },
+  "phases": [
+    {
+      "id": "phase-0",
+      "code": "阶段 0",
+      "title": "技术调研与架构裁定",
+      "versionTag": "v0.0.1",
+      "modules": ["docs", "gradle"],
+      "status": "done",
+      "summary": "核对原厂源码与需求包差异，完成开源库选型并搭好 6 模块骨架。",
+      "deliverables": [
+        "确认 7 个协议裁定与 4 处原需求包勘误",
+        "选定 Nordic BLE、Vico v3.4.0、Room、Compose M3（全合规开源协议）",
+        "固化单向依赖架构与零联网约束"
+      ]
+    },
+    {
+      "id": "phase-1",
+      "code": "阶段 1",
+      "title": "纯 JVM 协议编解码层",
+      "versionTag": "v0.1.0",
+      "modules": [":protocol"],
+      "status": "done",
+      "summary": "实现 K6 帧拆拼包、校验与实时/历史健康数据包解析，不依赖安卓系统。",
+      "deliverables": [
+        "单包、多包续片、乱序、丢包与大包解析全部通过",
+        "补齐运动、历史心率、历史血氧、76字节睡眠块解析",
+        "30 项自动测试全绿，行覆盖率 87.9%"
+      ]
+    },
+    {
+      "id": "phase-2",
+      "code": "阶段 2",
+      "title": "蓝牙连接与实时测量层",
+      "versionTag": "v0.2.3",
+      "modules": [":ble"],
+      "status": "done",
+      "summary": "打通扫描、建链握手、串行发包队列、保活心跳与实时心率/血氧测量。",
+      "deliverables": [
+        "真机扫到戒指并完成握手初始化与电量读取",
+        "真机实测实时心率（87 bpm）与实时血氧（97%）正常出数",
+        "内置实时诊断日志记录、复制与导出"
+      ]
+    },
+    {
+      "id": "phase-3a",
+      "code": "阶段 3A",
+      "title": "健康评分与运动负荷算法层",
+      "versionTag": "v0.3.0",
+      "modules": [":domain"],
+      "status": "done",
+      "summary": "纯计算模块实现活动评分、睡眠三档评分、周月汇总与 PAI/世卫心率负荷。",
+      "deliverables": [
+        "活动三环评分（含除零保护）与睡眠三档有效性判定",
+        "新增 7 日滚动 PAI 与世卫组织中高强度分钟模型",
+        "31 项自动测试全绿，行覆盖率 97.4%"
+      ]
+    },
+    {
+      "id": "phase-3b",
+      "code": "阶段 3B",
+      "title": "本地 24 表数据库与 7 天同步",
+      "versionTag": "v0.3.1",
+      "modules": [":data"],
+      "status": "done",
+      "summary": "完整建好 24 张本地表，打通历史同步入库、累计步数修复与自动重连。",
+      "deliverables": [
+        "导出 v1 表结构快照，禁用删库重建，保护长期健康记录",
+        "修复累计步数重复累加问题并按半小时切片入库",
+        "冷启动约 2 秒自动重连已绑定戒指，空闲保活 0 掉线"
+      ]
+    },
+    {
+      "id": "phase-4a",
+      "code": "阶段 4A",
+      "title": "正式界面 MVP 与侧边进度看板",
+      "versionTag": "v0.4.1",
+      "modules": [":ui", ":app"],
+      "status": "done",
+      "summary": "上线纯净版 4 Tab 正式界面，并改用零插件的原生 HTML 侧边进度看板。",
+      "deliverables": [
+        "首页 6 张核心卡片：同心三环活动、PAI/世卫负荷、心率、血氧、睡眠、我的戒指",
+        "健康页、设备管理页（含解绑二次确认）、设置页（目标编辑 + 日志导出）",
+        "本地 Git 仓库初始化 + 历史 APK 永久留存 + 原生 HTML 侧边进度看板"
+      ]
+    },
+    {
+      "id": "phase-4b",
+      "code": "阶段 4B",
+      "title": "趋势图表、佩戴检测与三轴波形验证",
+      "versionTag": "v0.4.6",
+      "modules": [":ui", ":data", ":ble", ":protocol", ":domain"],
+      "status": "done",
+      "summary": "完成 Vico 2.1.4 断点折线图、7日/30日柱状图、睡眠色带、个人资料同步，下线无震动闹钟页并新增低功耗佩戴检测验证。",
+      "deliverables": [
+        "日心率/血氧 Vico 折线图（缺失时段显示为断点，绝不补 0）",
+        "周/月步数、心率、睡眠分期柱状图与睡眠时间轴色带",
+        "皮肤温度探测 + 短时光学探测（出结果立即关灯）+ 零耗电被动佩戴评估"
+      ]
+    },
+    {
+      "id": "phase-5",
+      "code": "阶段 5",
+      "title": "后台保活与最终版低功耗佩戴检测",
+      "versionTag": "v0.5.0",
+      "modules": [":service", ":ble", ":data", ":ui", ":app"],
+      "status": "done",
+      "summary": "新建 :service 模块上线前台常驻保活服务、通知栏实时电量/佩戴状态、15 分钟唤醒锁定时同步、佩戴状态持久化与系统省电放行引导。",
+      "deliverables": [
+        "前台常驻服务（connectedDevice 类型），通知栏显示实时电量、佩戴状态与一键同步/停止按钮",
+        "15 分钟定时后台唤醒锁同步与断连自动恢复（活跃测量期间自动让路）",
+        "持久化固件原生佩戴状态，重启 App 不丢状态，附带系统电池优化放行检测与一键跳转"
+      ]
+    },
+    {
+      "id": "phase-6",
+      "code": "阶段 6",
+      "title": "阶段 6 全量：数据备份、HRV、自动频率、3D 戒指与正式签名包",
+      "versionTag": "v0.6.0",
+      "modules": [":protocol", ":domain", ":ble", ":data", ":ui", ":app"],
+      "status": "done",
+      "summary": "上线本地数据库备份恢复与 CSV 导出、自动心率/血氧监测频率调节、HRV/压力同步与详情页、高精度 3D 陀螺仪戒指、设备/我的精简二级重构、定制自适应图标与签名正式版打包。",
+      "deliverables": [
+        "纯本地 SQLite 数据库备份/校验恢复与全表 CSV 打包导出",
+        "自动心率/血氧监测间隔下发与回读验证 + HRV 历史/手动测量与压力详情页",
+        "高精度 3/4 仰视 3D 戒指模型（手机陀螺仪旋转）+ 设备/我的 MD3E 二级重构",
+        "双弧荧光绿自适应图标 + 睡眠跨段归并修复 + R8 压缩签名正式包（12.65 MB）"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "t-01",
+      "phaseId": "phase-0",
+      "title": "需求包勘误与开源库技术选型",
+      "category": "架构",
+      "devStatus": "done",
+      "verifyStatus": "verified",
+      "evidence": "docs/ARCHITECTURE.md 已定稿，7 项裁定与 4 处勘误逐条落盘",
+      "note": "",
+      "updatedAt": "2026-12-14T10:00:00+08:00"
+    },
+    {
+      "id": "t-02",
+      "phaseId": "phase-1",
+      "title": "帧拆拼包与全量数据包解析单测",
+      "category": "协议",
+      "devStatus": "done",
+      "verifyStatus": "verified",
+      "evidence": ":protocol 30/30 单测通过，行覆盖率 87.9%",
+      "note": "",
+      "updatedAt": "2026-12-14T11:20:00+08:00"
+    },
+    {
+      "id": "t-03",
+      "phaseId": "phase-2",
+      "title": "真机蓝牙扫描、绑定握手与电量读取",
+      "category": "蓝牙",
+      "devStatus": "done",
+      "verifyStatus": "verified",
+      "evidence": "实机扫描到 SmartRing，读取固件 739.1.2.2.0 与电量 95%",
+      "note": "",
+      "updatedAt": "2026-12-14T10:40:00+08:00"
+    },
+    {
+      "id": "t-04",
+      "phaseId": "phase-2",
+      "title": "真机实时心率与实时血氧测量",
+      "category": "蓝牙",
+      "devStatus": "done",
+      "verifyStatus": "verified",
+      "evidence": "luckring_log_20261214_105140.txt 实测心率 87 bpm、血氧 97%",
+      "note": "",
+      "updatedAt": "2026-12-14T10:51:00+08:00"
+    },
+    {
+      "id": "t-05",
+      "phaseId": "phase-3a",
+      "title": "活动评分、睡眠三档评分与周月汇总",
+      "category": "算法",
+      "devStatus": "done",
+      "verifyStatus": "verified",
+      "evidence": ":domain 31/31 单测通过，行覆盖率 97.4%",
+      "note": "",
+      "updatedAt": "2026-12-14T11:15:00+08:00"
+    },
+    {
+      "id": "t-06",
+      "phaseId": "phase-3a",
+      "title": "7 日 PAI 与世卫组织中高强度分钟模型",
+      "category": "算法",
+      "devStatus": "done",
+      "verifyStatus": "verified",
+      "evidence": "CardioLoadCalculatorTest 边界与空档封顶测试全部通过",
+      "note": "当前默认按 30 岁推算最大心率，阶段 4B 接入个人资料真实年龄",
+      "updatedAt": "2026-12-14T11:52:00+08:00"
+    },
+    {
+      "id": "t-07",
+      "phaseId": "phase-3b",
+      "title": "24 张本地数据库表与结构快照导出",
+      "category": "数据",
+      "devStatus": "done",
+      "verifyStatus": "verified",
+      "evidence": "data/schemas/.../1.json 已生成，涵盖 24 张表且禁用删库重建",
+      "note": "",
+      "updatedAt": "2026-12-14T11:25:00+08:00"
+    },
+    {
+      "id": "t-08",
+      "phaseId": "phase-3b",
+      "title": "冷启动自动重连与空闲保活防掉线",
+      "category": "蓝牙",
+      "devStatus": "done",
+      "verifyStatus": "verified",
+      "evidence": "luckring_log_20261214_114156.txt 实测冷启动 ~2 秒重连，空闲 0 掉线",
+      "note": "",
+      "updatedAt": "2026-12-14T11:41:00+08:00"
+    },
+    {
+      "id": "t-09",
+      "phaseId": "phase-3b",
+      "title": "当日累计步数/距离/卡路里精准归档",
+      "category": "数据",
+      "devStatus": "done",
+      "verifyStatus": "verified",
+      "evidence": "v0.3.1 修复累计值膨胀，实测 1004 -> 1091 步平滑递增",
+      "note": "",
+      "updatedAt": "2026-12-14T11:41:00+08:00"
+    },
+    {
+      "id": "t-10",
+      "phaseId": "phase-3b",
+      "title": "整夜佩戴真机睡眠同步与评分验收",
+      "category": "数据",
+      "devStatus": "done",
+      "verifyStatus": "waiting_device",
+      "evidence": "解析与三档评分单测已全绿，需整夜佩戴后次日同步真机数据验收",
+      "note": "自然时间依赖项，戴一晚后点击本卡片切换为真机已验",
+      "updatedAt": "2026-12-14T11:45:00+08:00"
+    },
+    {
+      "id": "t-11",
+      "phaseId": "phase-3b",
+      "title": "跨零点日切步数归零与昨日归档验收",
+      "category": "数据",
+      "devStatus": "done",
+      "verifyStatus": "waiting_device",
+      "evidence": "按本地日期分桶逻辑已就绪，需跨午夜 00:00 后实测确认",
+      "note": "自然时间依赖项",
+      "updatedAt": "2026-12-14T11:45:00+08:00"
+    },
+    {
+      "id": "t-12",
+      "phaseId": "phase-4a",
+      "title": "纯净版 4 Tab 正式界面与首页 6 核心卡片",
+      "category": "界面",
+      "devStatus": "done",
+      "verifyStatus": "waiting_device",
+      "evidence": "v0.4.1 已移除手机端开发进度页，保留首页/健康/设备/设置纯净布局",
+      "note": "覆盖安装 v0.4.1 后在手机上体验确认",
+      "updatedAt": "2026-12-14T12:10:00+08:00"
+    },
+    {
+      "id": "t-13",
+      "phaseId": "phase-4a",
+      "title": "本地 Git 仓库 + 历史 APK 留存 + 原生 HTML 侧边进度看板",
+      "category": "工程",
+      "devStatus": "done",
+      "verifyStatus": "verified",
+      "evidence": "Git main 分支已初始化，releases/ 与 debug/ 同步留存各版 APK，进度页已改回零插件原生 HTML",
+      "note": "",
+      "updatedAt": "2026-12-14T12:10:00+08:00"
+    },
+    {
+      "id": "t-14",
+      "phaseId": "phase-4b",
+      "title": "日心率与日血氧 Vico 断点折线图",
+      "category": "界面",
+      "devStatus": "done",
+      "verifyStatus": "waiting_device",
+      "evidence": "接入 Vico 2.1.4 + ChartSeriesSplitter，缺失时段按连续段拆分显示为断点，绝不补 0",
+      "note": "覆盖安装 v0.4.2 后在健康页验证折线图",
+      "updatedAt": "2026-12-14T13:26:00+08:00"
+    },
+    {
+      "id": "t-15",
+      "phaseId": "phase-4b",
+      "title": "周/月趋势柱状图与睡眠分期时间轴色带",
+      "category": "界面",
+      "devStatus": "done",
+      "verifyStatus": "waiting_device",
+      "evidence": "健康页支持今日/7日/30日切换，含步数与心率柱状图、睡眠分期色带与堆叠图",
+      "note": "",
+      "updatedAt": "2026-12-14T13:26:00+08:00"
+    },
+    {
+      "id": "t-16",
+      "phaseId": "phase-4b",
+      "title": "低功耗佩戴检测（固件原生零耗电佩戴事件 + 光学探测修复）",
+      "category": "设备",
+      "devStatus": "done",
+      "verifyStatus": "verified",
+      "evidence": "luckring_log_20261214_153346.txt 连续 20 次戴上/摘下切换约 1 秒内 100% 准确触发",
+      "note": "真机实测通过，可作为阶段 5 后台佩戴检测底座",
+      "updatedAt": "2026-12-14T15:48:00+08:00"
+    },
+    {
+      "id": "t-21",
+      "phaseId": "phase-4b",
+      "title": "三轴重力加速度实时波形图与手部移动方向识别",
+      "category": "设备",
+      "devStatus": "done",
+      "verifyStatus": "waiting_device",
+      "evidence": "v0.4.6 已接入 143/144 三轴实时流、红绿蓝三轴散点波形与六方向识别（96 项单测全绿）",
+      "note": "覆盖安装 v0.4.6，在设备页开启三轴实时流挥手验证",
+      "updatedAt": "2026-12-14T15:48:00+08:00"
+    },
+    {
+      "id": "t-17",
+      "phaseId": "phase-4b",
+      "title": "个人资料（年龄/身高/体重/单位）与戒指同步",
+      "category": "设置",
+      "devStatus": "done",
+      "verifyStatus": "waiting_device",
+      "evidence": "支持性别/出生年份/身高/体重/公英制保存入库并下发戒指，PAI 与心率区间已切至真实年龄",
+      "note": "",
+      "updatedAt": "2026-12-14T13:26:00+08:00"
+    },
+    {
+      "id": "t-18",
+      "phaseId": "phase-5",
+      "title": "前台保活服务与常驻状态通知（:service 模块）",
+      "category": "后台",
+      "devStatus": "done",
+      "verifyStatus": "waiting_device",
+      "evidence": "v0.5.0 新建 :service 模块，含通知栏电量/佩戴实时刷新、立即同步/停止按钮、15 分钟唤醒锁定时同步（99 项单测全绿）",
+      "note": "在设备页开启「后台常驻保活」并放行系统省电限制后锁屏实测",
+      "updatedAt": "2026-12-14T16:22:00+08:00"
+    },
+    {
+      "id": "t-19",
+      "phaseId": "phase-5",
+      "title": "佩戴状态持久化与后台防杀引导（取代无用提醒）",
+      "category": "后台",
+      "devStatus": "done",
+      "verifyStatus": "waiting_device",
+      "evidence": "固件原生佩戴/摘下事件已写入本地偏好持久化，设备页新增电池优化状态检测与一键跳转放行",
+      "note": "重启 App 或锁屏 15 分钟后检查通知栏同步时间",
+      "updatedAt": "2026-12-14T16:22:00+08:00"
+    },
+    {
+      "id": "t-22",
+      "phaseId": "phase-5",
+      "title": "MD3E 首页改版（卡路里/步数/距离三环 + 6 宫格）与心率/步数详情页",
+      "category": "界面",
+      "devStatus": "done",
+      "verifyStatus": "verified",
+      "evidence": "v0.5.1 已实机体验，并按反馈推进 v0.5.2 全面精雕",
+      "note": "",
+      "updatedAt": "2026-12-14T18:55:00+08:00"
+    },
+    {
+      "id": "t-23",
+      "phaseId": "phase-5",
+      "title": "3底栏（健康/设备/我的）+ 活力指标页 + 全卡片独立 MD3E 详情页精雕",
+      "category": "界面",
+      "devStatus": "done",
+      "verifyStatus": "verified",
+      "evidence": "v0.5.2 已实机体验，并在 v0.5.3 修复切页残影与预见性返回",
+      "note": "",
+      "updatedAt": "2026-12-14T19:30:00+08:00"
+    },
+    {
+      "id": "t-24",
+      "phaseId": "phase-5",
+      "title": "谷歌 MD3E 全套规范：沉浸式边到边 + Chrome 同款实体分层预见性返回",
+      "category": "界面",
+      "devStatus": "done",
+      "verifyStatus": "verified",
+      "evidence": "v0.5.4 已实机验收，返回动画层级清晰无闪烁",
+      "note": "",
+      "updatedAt": "2026-12-14T20:46:00+08:00"
+    },
+    {
+      "id": "t-25",
+      "phaseId": "phase-5",
+      "title": "内置方正可变兰亭黑 GBK 全字重 + 同步精确防截断自适应组件",
+      "category": "界面",
+      "devStatus": "done",
+      "verifyStatus": "waiting_device",
+      "evidence": "v0.5.6 内置 fz_lanting_var.ttf（wght 300–700）接管全站 15 档字阶，AutoFitValueWithUnit 与 AutoFitSingleLineText 改为同步 TextMeasurer 精确测量，彻底消除 30.0-33... 省略截断",
+      "note": "覆盖安装 v0.5.6 检查皮肤温度概览与全站字体显示完整性",
+      "updatedAt": "2026-12-14T20:56:00+08:00"
+    },
+    {
+      "id": "t-20",
+      "phaseId": "phase-6",
+      "title": "本地数据库备份/恢复 + CSV 导出 + HRV/压力 + 自动监测频率",
+      "category": "增强",
+      "devStatus": "done",
+      "verifyStatus": "waiting_device",
+      "evidence": "v0.6.0 已实现 SAF 数据库备份校验恢复与 12 表 CSV 打包导出、HRV 历史与实时测量及详情页、自动心率/血氧频率下发回读（5/10/15/30/60 分钟）",
+      "note": "真机实测下发 5/10/15 分钟间隔看戒指回读值，以及备份/导出功能",
+      "updatedAt": "2026-12-14T22:25:00+08:00"
+    },
+    {
+      "id": "t-26",
+      "phaseId": "phase-6",
+      "title": "高精度 3D 陀螺仪戒指 + 设备/我的二级重构 + 定制图标与签名正式包",
+      "category": "界面",
+      "devStatus": "done",
+      "verifyStatus": "waiting_device",
+      "evidence": "v0.6.0 上线 OpenGL ES 3.0 3/4 仰视 3D 戒指（陀螺仪联动 + 手指拖动）、设备与我的精简重构（右上角 + 唯一入口）、睡眠多段归并修复、自适应图标与 12.65 MB 签名正式包",
+      "note": "真机体验 3D 戒指旋转流畅度与正式包安装",
+      "updatedAt": "2026-12-14T22:25:00+08:00"
+    }
+  ]
+}

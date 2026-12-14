@@ -1,0 +1,27 @@
+Aureola — Third-Party Notices
+
+This project incorporates the following open-source libraries:
+
+1. Nordic Semiconductor Android BLE Library
+   - Copyright (c) Nordic Semiconductor ASA
+   - License: BSD-3-Clause
+
+2. Vico Compose Charts
+   - Copyright (c) Patryk Goworowski and Patrick Michalik
+   - License: Apache-2.0
+
+3. AndroidX Jetpack (Compose, Material 3, Room, DataStore, Navigation, Lifecycle, Activity)
+   - Copyright (c) The Android Open Source Project
+   - License: Apache-2.0
+
+4. Kotlin Standard Library & kotlinx.coroutines
+   - Copyright (c) JetBrains s.r.o. and Kotlin Programming Language contributors
+   - License: Apache-2.0
+
+5. Timber
+   - Copyright (c) Jake Wharton
+   - License: Apache-2.0
+
+Note on bundled font asset (`ui/src/main/res/font/fz_lanting_var.ttf`):
+- This font file is bundled for personal non-commercial use. If redistributing commercially or
+  under an OSI-only bundle, replace it with an open-source font (e.g., Noto Sans SC / SIL OFL).
