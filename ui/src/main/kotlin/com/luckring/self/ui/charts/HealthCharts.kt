@@ -359,12 +359,12 @@ fun SleepStageTimelineBar(
             val h = size.height
             val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()), 0f)
 
-            // Outer frame + 3 horizontal dashed reference lines separating tiers
+            // Outer frame + 3 horizontal dashed reference lines separating 4 tiers (Awake / REM / Light / Deep)
             drawRect(
                 color = gridColor,
                 style = Stroke(width = 0.8.dp.toPx(), pathEffect = dashEffect),
             )
-            listOf(0.355f, 0.645f).forEach { frac ->
+            listOf(0.26f, 0.50f, 0.74f).forEach { frac ->
                 val y = h * frac
                 drawLine(
                     color = gridColor,
@@ -376,9 +376,11 @@ fun SleepStageTimelineBar(
             }
 
             fun tierBounds(stageCode: Int): Pair<Float, Float> = when (stageCode) {
-                SleepStageType.DEEP.code -> h * 0.67f to h * 0.92f
-                SleepStageType.LIGHT.code -> h * 0.38f to h * 0.62f
-                else -> h * 0.08f to h * 0.33f
+                SleepStageType.WAKEUP.code -> h * 0.06f to h * 0.23f
+                SleepStageType.MOVEMENT.code -> h * 0.29f to h * 0.47f
+                SleepStageType.LIGHT.code -> h * 0.53f to h * 0.71f
+                SleepStageType.DEEP.code -> h * 0.77f to h * 0.94f
+                else -> h * 0.53f to h * 0.71f
             }
 
             val corner = CornerRadius(5.dp.toPx(), 5.dp.toPx())
