@@ -88,7 +88,7 @@ fun SettingsScreen(
         UnitFormatter.calculateAgeYears(profile.birthYear, LocalDate.now().year)
     }
     val sexLabel = if (profile.sex == 0) "男" else "女"
-    val initialChar = profile.nickname.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "L"
+    val initialChar = profile.nickname.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "A"
 
     LazyColumn(
         modifier = Modifier
@@ -217,7 +217,7 @@ fun SettingsScreen(
                         trailing = "v$appVersion",
                         onClick = {
                             infoDialogTitle = "版本信息"
-                            infoDialogMessage = "LuckRing 自用版 v$appVersion\n纯本地离线架构，零联网权限。"
+                            infoDialogMessage = "Aureola v$appVersion\n纯本地离线，无联网权限，数据只存手机里。"
                         },
                     )
                     MeRowDivider()

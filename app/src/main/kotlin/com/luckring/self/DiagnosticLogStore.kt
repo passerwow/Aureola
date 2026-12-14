@@ -57,7 +57,7 @@ class DiagnosticLogStore(context: Context) : BleLogger {
 
     fun exportToShareFile(): File = synchronized(lock) {
         val stamp = LocalDateTime.now().format(fileStampFmt)
-        val outFile = File(logsDir, "luckring_log_$stamp.txt")
+        val outFile = File(logsDir, "aureola_log_$stamp.txt")
         outFile.bufferedWriter().use { writer ->
             writer.write(buildHeader())
             if (sessionFile.exists() && sessionFile.length() > 0L) {
@@ -84,7 +84,7 @@ class DiagnosticLogStore(context: Context) : BleLogger {
     }
 
     private fun buildHeader(): String = buildString {
-        appendLine("=== LuckRing Self Diagnostic Log ===")
+        appendLine("=== Aureola Diagnostic Log ===")
         appendLine("App: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})")
         appendLine("Time: ${LocalDateTime.now()}")
         appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, SDK ${Build.VERSION.SDK_INT})")

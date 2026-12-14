@@ -163,14 +163,14 @@ class MainActivity : ComponentActivity() {
             override val busy: StateFlow<Boolean> = _backupBusy.asStateFlow()
             override fun onExportDatabase() {
                 val stamp = LocalDateTime.now().format(timestampFmt)
-                exportDbLauncher.launch("luckring_backup_$stamp.db")
+                exportDbLauncher.launch("aureola_backup_$stamp.db")
             }
             override fun onImportDatabase() {
                 importDbLauncher.launch(arrayOf("application/octet-stream", "*/*"))
             }
             override fun onExportCsvZip() {
                 val stamp = LocalDateTime.now().format(timestampFmt)
-                exportCsvLauncher.launch("luckring_health_csv_$stamp.zip")
+                exportCsvLauncher.launch("aureola_health_csv_$stamp.zip")
             }
             override fun onClearStatus() {
                 _backupStatus.value = ""
@@ -398,6 +398,6 @@ private fun shareLogFile(context: Context, logStore: DiagnosticLogStore) {
 
 private fun copyLogs(context: Context, logStore: DiagnosticLogStore) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("LuckRingLog", logStore.copyText()))
+    cm.setPrimaryClip(ClipData.newPlainText("AureolaLog", logStore.copyText()))
     Toast.makeText(context, "已复制日志到剪贴板", Toast.LENGTH_SHORT).show()
 }

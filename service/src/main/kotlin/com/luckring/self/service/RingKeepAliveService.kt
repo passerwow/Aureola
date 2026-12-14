@@ -222,11 +222,9 @@ class RingKeepAliveService : Service() {
 
     private fun ensureNotificationChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        val existing = manager.getNotificationChannel(CHANNEL_ID)
-        if (existing != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "戒指后台连接保活",
+            "Aureola 后台连接保活",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
             description = "保持智能戒指后台稳定连接，并在通知栏显示电量与佩戴状态"
@@ -281,7 +279,7 @@ class RingKeepAliveService : Service() {
     companion object {
         private const val CHANNEL_ID = "luckring_keep_alive"
         private const val NOTIFICATION_ID = 1001
-        private const val WAKELOCK_TAG = "LuckRingSelf:PeriodicSync"
+        private const val WAKELOCK_TAG = "Aureola:PeriodicSync"
         private const val PERIODIC_SYNC_INTERVAL_MS = 15L * 60L * 1000L
         private const val SYNC_WAKELOCK_TIMEOUT_MS = 15_000L
         private const val REQ_OPEN_APP = 10

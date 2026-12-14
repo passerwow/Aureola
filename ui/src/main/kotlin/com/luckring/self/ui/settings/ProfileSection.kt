@@ -150,7 +150,7 @@ fun ProfileSection(
             Button(
                 onClick = {
                     val saved = UserProfilePrefs(
-                        nickname = nicknameInput.trim().ifEmpty { "LuckRing 用户" },
+                        nickname = nicknameInput.trim().ifEmpty { "Aureola 用户" },
                         sex = sex,
                         birthYear = previewBirthYear,
                         heightCm = (heightInput.toIntOrNull() ?: profile.heightCm).coerceIn(60, 250),

@@ -17,7 +17,7 @@ class KeepAliveNotificationFormatterTest {
             todaySteps = 4216,
             lastSyncTimeText = "15:30",
         )
-        assertEquals("LuckRing · 已连接 · 电量 86%", content.title)
+        assertEquals("Aureola · 已连接 · 电量 86%", content.title)
         assertEquals("佩戴中 · 今日 4216 步 · 同步于 15:30", content.text)
     }
 
@@ -31,7 +31,7 @@ class KeepAliveNotificationFormatterTest {
             todaySteps = 1200,
             lastSyncTimeText = null,
         )
-        assertEquals("LuckRing · 已连接 · 电量 95%（充电中）", charging.title)
+        assertEquals("Aureola · 已连接 · 电量 95%（充电中）", charging.title)
         assertEquals("未佩戴（充电中） · 今日 1200 步", charging.text)
 
         val offWrist = KeepAliveNotificationFormatter.format(
@@ -42,7 +42,7 @@ class KeepAliveNotificationFormatterTest {
             todaySteps = 0,
             lastSyncTimeText = "",
         )
-        assertEquals("LuckRing · 已连接", offWrist.title)
+        assertEquals("Aureola · 已连接", offWrist.title)
         assertEquals("已摘下 · 今日 0 步", offWrist.text)
     }
 
@@ -56,7 +56,7 @@ class KeepAliveNotificationFormatterTest {
             todaySteps = 300,
             lastSyncTimeText = null,
         )
-        assertEquals("LuckRing · 连接中...", connecting.title)
+        assertEquals("Aureola · 连接中...", connecting.title)
         assertEquals("正在重连戒指 · 今日 300 步", connecting.text)
 
         val disconnected = KeepAliveNotificationFormatter.format(
@@ -67,7 +67,7 @@ class KeepAliveNotificationFormatterTest {
             todaySteps = 500,
             lastSyncTimeText = "14:00",
         )
-        assertEquals("LuckRing · 未连接", disconnected.title)
+        assertEquals("Aureola · 未连接", disconnected.title)
         assertEquals("后台保活等待重连 · 今日 500 步 · 同步于 14:00", disconnected.text)
     }
 }

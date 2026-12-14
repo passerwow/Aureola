@@ -48,7 +48,7 @@ data class UserGoalPrefs(
 
 /** Personal biometric profile & display/ring unit settings (`0 = metric`, `1 = imperial`). */
 data class UserProfilePrefs(
-    val nickname: String = "LuckRing 用户",
+    val nickname: String = "Aureola 用户",
     val sex: Int = 0,
     val birthYear: Int = 1996,
     val heightCm: Int = 170,
@@ -109,7 +109,7 @@ class UserPreferencesStore(context: Context) {
 
     val userProfile: Flow<UserProfilePrefs> = dataStore.data.map { prefs ->
         UserProfilePrefs(
-            nickname = prefs[Keys.PROFILE_NICKNAME]?.takeIf { it.isNotBlank() } ?: "LuckRing 用户",
+            nickname = prefs[Keys.PROFILE_NICKNAME]?.takeIf { it.isNotBlank() && it != "LuckRing 用户" } ?: "Aureola 用户",
             sex = prefs[Keys.PROFILE_SEX] ?: 0,
             birthYear = prefs[Keys.PROFILE_BIRTH_YEAR] ?: 1996,
             heightCm = prefs[Keys.PROFILE_HEIGHT_CM] ?: 170,
@@ -175,7 +175,7 @@ class UserPreferencesStore(context: Context) {
 
     suspend fun saveUserProfile(profile: UserProfilePrefs) {
         dataStore.edit { prefs ->
-            prefs[Keys.PROFILE_NICKNAME] = profile.nickname.trim().ifEmpty { "LuckRing 用户" }
+            prefs[Keys.PROFILE_NICKNAME] = profile.nickname.trim().ifEmpty { "Aureola 用户" }
             prefs[Keys.PROFILE_SEX] = profile.sex
             prefs[Keys.PROFILE_BIRTH_YEAR] = profile.birthYear
             prefs[Keys.PROFILE_HEIGHT_CM] = profile.heightCm

@@ -26,12 +26,12 @@ object KeepAliveNotificationFormatter {
                     chargingStatus != null && chargingStatus != 0 -> "已连接 · 电量 ${batteryLevel}%（充电中）"
                     else -> "已连接 · 电量 ${batteryLevel}%"
                 }
-                "LuckRing · $batPart"
+                "Aureola · $batPart"
             }
             BleConnectionState.CONNECTING,
             BleConnectionState.FAKE_CONNECTING,
-            -> "LuckRing · 连接中..."
-            BleConnectionState.DISCONNECTED -> "LuckRing · 未连接"
+            -> "Aureola · 连接中..."
+            BleConnectionState.DISCONNECTED -> "Aureola · 未连接"
         }
 
         val statusPart = when (connectionState) {

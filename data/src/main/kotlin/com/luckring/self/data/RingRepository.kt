@@ -576,7 +576,7 @@ class RingRepository(
                 UserInfoTb(
                     id = existing?.id ?: 0L,
                     uid = LOCAL_USER_ID,
-                    nickname = profile.nickname.trim().ifEmpty { existing?.nickname ?: "LuckRing 用户" },
+                    nickname = profile.nickname.trim().ifEmpty { existing?.nickname?.takeIf { it != "LuckRing 用户" } ?: "Aureola 用户" },
                     avatar = existing?.avatar ?: "",
                     sex = profile.sex,
                     birthYear = profile.birthYear,

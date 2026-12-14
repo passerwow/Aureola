@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "LuckRingSelf"
+rootProject.name = "Aureola"
 include(":protocol", ":domain", ":ble", ":data", ":service", ":ui", ":app")

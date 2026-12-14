@@ -74,7 +74,7 @@ android {
 }
 
 base {
-    archivesName.set("LuckRingSelf-v${android.defaultConfig.versionName}")
+    archivesName.set("Aureola-v${android.defaultConfig.versionName}")
 }
 
 dependencies {

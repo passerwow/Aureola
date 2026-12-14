@@ -496,10 +496,10 @@ fun MeAboutScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text("LuckRing 自用版", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Aureola", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text("版本：v$appVersion", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "纯本地离线健康伴侣，无云端账号，零联网权限。所有健康记录仅保存在您的手机本地数据库，并支持随时离线备份与 CSV 导出。",
+                            text = "自用离线版智能指环客户端，无云端账号，零联网权限。所有健康记录仅保存在您的手机本地，并支持随时离线备份与表格导出。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
