@@ -1,6 +1,7 @@
 package com.luckring.self.ui
 
 import com.luckring.self.ui.components.overflowLapFraction
+import com.luckring.self.ui.device.parseCustomMonitorInterval
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -30,5 +31,15 @@ class StadiumAndIconTest {
         val twoX = overflowLapFraction(2.0f)
         assertNotNull(twoX)
         assertEquals(0.045f, twoX!!, 1e-4f)
+    }
+
+    @Test
+    fun `parseCustomMonitorInterval clamps 1 to 240 and falls back on invalid input`() {
+        assertEquals(1, parseCustomMonitorInterval("1", 30))
+        assertEquals(20, parseCustomMonitorInterval("20", 30))
+        assertEquals(240, parseCustomMonitorInterval("240", 30))
+        assertEquals(240, parseCustomMonitorInterval("999", 30))
+        assertEquals(30, parseCustomMonitorInterval("0", 30))
+        assertEquals(30, parseCustomMonitorInterval("", 30))
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -29,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.luckring.self.ble.BleConnectionState
 import com.luckring.self.ble.LiveMotionSample
@@ -177,6 +180,9 @@ fun AddDeviceScreen(
  * Phase 6 Auto HR & SpO2 Monitoring Frequency screen (`HEART_AUTO_SWITCH = 128`).
  * Writes custom intervals (5/10/15/30/60 min) and displays the ring's read-back echo.
  */
+internal fun parseCustomMonitorInterval(input: String, fallback: Int): Int =
+    input.trim().toIntOrNull()?.takeIf { it > 0 }?.coerceIn(1, 240) ?: fallback.coerceIn(1, 240)
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun DeviceHealthSettingsScreen(
@@ -189,6 +195,7 @@ fun DeviceHealthSettingsScreen(
     var hrEnabled by remember { mutableStateOf(autoMonitorConfig?.hrEnabled ?: true) }
     var spo2Enabled by remember { mutableStateOf(autoMonitorConfig?.spo2Enabled ?: false) }
     var intervalMin by remember { mutableIntStateOf(autoMonitorConfig?.intervalMinutes ?: 30) }
+    var customIntervalInput by remember { mutableStateOf((autoMonitorConfig?.intervalMinutes ?: 30).toString()) }
     var feedback by remember { mutableStateOf("") }
 
     LaunchedEffect(autoMonitorConfig) {
@@ -196,6 +203,7 @@ fun DeviceHealthSettingsScreen(
             hrEnabled = autoMonitorConfig.hrEnabled
             spo2Enabled = autoMonitorConfig.spo2Enabled
             intervalMin = autoMonitorConfig.intervalMinutes
+            customIntervalInput = autoMonitorConfig.intervalMinutes.toString()
         }
     }
 
@@ -222,7 +230,7 @@ fun DeviceHealthSettingsScreen(
                     ) {
                         Text("自动健康监测频率", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = "原厂应用把心率自动监测锁在 30~60 分钟。这里允许直接向戒指下发更短的间隔并自动回读，确认固件是否支持更密集监测。",
+                            text = "原厂软件把自动测心率锁在 30~60 分钟，这里既可以直接点快捷档位，也可以自己填任意分钟数（1~240 分钟）。自动心率和 HRV 共用这个间隔，写入后会自动从戒指读回确认。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -263,24 +271,44 @@ fun DeviceHealthSettingsScreen(
                             intervalOptions.forEach { mins ->
                                 FilterChip(
                                     selected = intervalMin == mins,
-                                    onClick = { intervalMin = mins },
+                                    onClick = {
+                                        intervalMin = mins
+                                        customIntervalInput = mins.toString()
+                                    },
                                     label = { Text("$mins 分钟") },
                                 )
                             }
                         }
 
+                        OutlinedTextField(
+                            value = customIntervalInput,
+                            onValueChange = { raw ->
+                                val digits = raw.filter(Char::isDigit).take(3)
+                                customIntervalInput = digits
+                                digits.toIntOrNull()?.takeIf { it in 1..240 }?.let { intervalMin = it }
+                            },
+                            label = { Text("自定义时间（1~240 分钟）") },
+                            supportingText = { Text("可填任意整数，如 1、3、20、45；间隔越短采样越密，也会更耗电") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = {
+                                    val finalMin = parseCustomMonitorInterval(customIntervalInput, intervalMin)
+                                    intervalMin = finalMin
+                                    customIntervalInput = finalMin.toString()
                                     onApplyConfig(
                                         AutoMonitorConfig(
                                             hrEnabled = hrEnabled,
                                             hr24hEnabled = false,
-                                            intervalMinutes = intervalMin,
+                                            intervalMinutes = finalMin,
                                             spo2Enabled = spo2Enabled,
                                         ),
                                     )
-                                    feedback = "已下发配置（间隔 $intervalMin 分钟），正在回读戒指实际生效值…"
+                                    feedback = "已下发配置（间隔 $finalMin 分钟），正在回读戒指实际生效值…"
                                 },
                                 enabled = connected,
                             ) {
