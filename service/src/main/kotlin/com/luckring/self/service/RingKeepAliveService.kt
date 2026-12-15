@@ -1,6 +1,7 @@
 package com.luckring.self.service
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,6 +14,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import com.luckring.self.ble.BleConnectionState
 import com.luckring.self.domain.WearState
 import java.time.Instant
@@ -79,10 +81,18 @@ class RingKeepAliveService : Service() {
         RingServiceBridge.setRunning(true)
         startStateObserver()
         startPeriodicSyncLoop()
+        scheduleNextDozeAlarm()
 
-        if (intent?.action == ACTION_SYNC_NOW) {
-            serviceScope.launch {
-                triggerWakeLockedSync("通知栏手动同步")
+        when (intent?.action) {
+            ACTION_SYNC_NOW -> {
+                serviceScope.launch {
+                    triggerWakeLockedSync("通知栏手动同步")
+                }
+            }
+            ACTION_PERIODIC_ALARM -> {
+                serviceScope.launch {
+                    triggerWakeLockedSync("休眠定时唤醒同步")
+                }
             }
         }
         return START_STICKY
@@ -90,6 +100,7 @@ class RingKeepAliveService : Service() {
 
     override fun onDestroy() {
         RingServiceBridge.logger().log("SVC", "RingKeepAliveService destroyed")
+        cancelDozeAlarm()
         RingServiceBridge.setRunning(false)
         observeJob?.cancel()
         periodicSyncJob?.cancel()
@@ -161,11 +172,12 @@ class RingKeepAliveService : Service() {
         }
     }
 
-    private fun triggerWakeLockedSync(reason: String) {
+    private suspend fun triggerWakeLockedSync(reason: String) {
         val session = RingServiceBridge.session() ?: return
         val repo = RingServiceBridge.repository() ?: return
         val logger = RingServiceBridge.logger()
 
+        repo.refreshCurrentDate()
         if (session.motionStreaming.value || session.opticalProbe.value.running) {
             logger.log("SVC", "skip $reason: active sensor measurement in progress")
             return
@@ -182,15 +194,17 @@ class RingKeepAliveService : Service() {
         try {
             val nowText = Instant.now().atZone(ZoneId.systemDefault()).format(TIME_FMT)
             if (session.connectionState.value == BleConnectionState.CONNECTED) {
-                logger.log("SVC", "$reason: connected -> requestHistorySync + devSync")
+                logger.log("SVC", "$reason: connected -> requestHistorySync + devSync (holding wakeLock ${SYNC_HOLD_MS}ms)")
                 repo.requestHistorySync()
                 session.requestDevSync()
                 RingServiceBridge.setLastBackgroundSyncText("$nowText（$reason）")
             } else if (hasBluetoothConnectPermission(this)) {
-                logger.log("SVC", "$reason: disconnected -> autoConnectIfBound")
+                logger.log("SVC", "$reason: disconnected -> autoConnectIfBound (holding wakeLock ${SYNC_HOLD_MS}ms)")
                 repo.autoConnectIfBound()
                 RingServiceBridge.setLastBackgroundSyncText("$nowText（尝试重连）")
             }
+            // Hold CPU awake long enough for queued BLE history frames & ACKs to finish transferring.
+            delay(SYNC_HOLD_MS)
         } finally {
             runCatching {
                 if (wakeLock?.isHeld == true) {
@@ -198,6 +212,32 @@ class RingKeepAliveService : Service() {
                 }
             }
         }
+    }
+
+    private fun scheduleNextDozeAlarm() {
+        val alarmManager = getSystemService(AlarmManager::class.java) ?: return
+        val pending = createPeriodicAlarmPendingIntent()
+        val triggerAt = SystemClock.elapsedRealtime() + PERIODIC_SYNC_INTERVAL_MS
+        runCatching {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
+        }
+    }
+
+    private fun cancelDozeAlarm() {
+        val alarmManager = getSystemService(AlarmManager::class.java) ?: return
+        runCatching {
+            alarmManager.cancel(createPeriodicAlarmPendingIntent())
+        }
+    }
+
+    private fun createPeriodicAlarmPendingIntent(): PendingIntent {
+        val intent = Intent(this, RingKeepAliveService::class.java).setAction(ACTION_PERIODIC_ALARM)
+        return PendingIntent.getForegroundService(
+            this,
+            REQ_PERIODIC_ALARM,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun currentNotificationContent(): KeepAliveNotificationContent {
@@ -281,14 +321,17 @@ class RingKeepAliveService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val WAKELOCK_TAG = "Aureola:PeriodicSync"
         private const val PERIODIC_SYNC_INTERVAL_MS = 15L * 60L * 1000L
+        private const val SYNC_HOLD_MS = 8_000L
         private const val SYNC_WAKELOCK_TIMEOUT_MS = 15_000L
         private const val REQ_OPEN_APP = 10
         private const val REQ_SYNC_NOW = 11
         private const val REQ_STOP_SERVICE = 12
+        private const val REQ_PERIODIC_ALARM = 13
 
         const val ACTION_START = "com.luckring.self.service.ACTION_START"
         const val ACTION_SYNC_NOW = "com.luckring.self.service.ACTION_SYNC_NOW"
         const val ACTION_STOP = "com.luckring.self.service.ACTION_STOP"
+        const val ACTION_PERIODIC_ALARM = "com.luckring.self.service.ACTION_PERIODIC_ALARM"
 
         private val TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 

@@ -58,6 +58,10 @@ class MainActivity : ComponentActivity() {
     private val _backupStatus = MutableStateFlow("")
     private val _backupBusy = MutableStateFlow(false)
     private val _currentAppIcon = MutableStateFlow(AppIconStyle.V1)
+    private val _localBackupSummary = MutableStateFlow("正在统计本机数据时间范围…")
+    private var pendingBackupStartSec: Long? = null
+    private var pendingBackupEndSec: Long? = null
+    private var pendingBackupRangeTag: String = "all"
 
     private val timestampFmt = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
 
@@ -82,10 +86,18 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
         if (uri == null) return@registerForActivityResult
+        val startSec = pendingBackupStartSec
+        val endSec = pendingBackupEndSec
         runBackupTask("正在备份本地数据库…") {
             val out = contentResolver.openOutputStream(uri) ?: error("无法打开目标写入流")
             out.use { stream ->
-                val bytes = LocalBackupManager.exportDatabaseToStream(this@MainActivity, container.database, stream).getOrThrow()
+                val bytes = LocalBackupManager.exportDatabaseToStream(
+                    context = this@MainActivity,
+                    database = container.database,
+                    out = stream,
+                    startEpochSec = startSec,
+                    endEpochSec = endSec,
+                ).getOrThrow()
                 "数据库备份完成（${bytes / 1024} KB）"
             }
         }
@@ -95,11 +107,41 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
         if (uri == null) return@registerForActivityResult
-        runBackupTask("正在导出全部健康数据 CSV…") {
+        val startSec = pendingBackupStartSec
+        val endSec = pendingBackupEndSec
+        runBackupTask("正在导出健康数据 CSV…") {
             val out = contentResolver.openOutputStream(uri) ?: error("无法打开目标写入流")
             out.use { stream ->
-                val rows = LocalBackupManager.exportCsvZipToStream(container.database, stream).getOrThrow()
+                val rows = LocalBackupManager.exportCsvZipToStream(
+                    database = container.database,
+                    out = stream,
+                    startEpochSec = startSec,
+                    endEpochSec = endSec,
+                ).getOrThrow()
                 "CSV 导出完成（共 $rows 条健康记录）"
+            }
+        }
+    }
+
+    private val mergeDbLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val startSec = pendingBackupStartSec
+        val endSec = pendingBackupEndSec
+        runBackupTask("正在校验并按所选时间合并导入…") {
+            val input = contentResolver.openInputStream(uri) ?: error("无法读取所选备份文件")
+            input.use { stream ->
+                val (mergedCount, summary) = LocalBackupManager.mergeDatabaseFromStream(
+                    context = this@MainActivity,
+                    database = container.database,
+                    input = stream,
+                    startEpochSec = startSec,
+                    endEpochSec = endSec,
+                ).getOrThrow()
+                refreshLocalBackupSummary()
+                val spanText = LocalBackupManager.formatSummaryText(summary)
+                "合并导入完成（导入 $mergedCount 条记录，未覆盖其他日期）。\n备份内容：$spanText"
             }
         }
     }
@@ -161,16 +203,30 @@ class MainActivity : ComponentActivity() {
         val backupPort = object : BackupPort {
             override val statusMessage: StateFlow<String> = _backupStatus.asStateFlow()
             override val busy: StateFlow<Boolean> = _backupBusy.asStateFlow()
-            override fun onExportDatabase() {
+            override val localSummaryText: StateFlow<String> = _localBackupSummary.asStateFlow()
+            override fun onRefreshLocalSummary() = refreshLocalBackupSummary()
+            override fun onExportDatabase(startEpochSec: Long?, endEpochSec: Long?, rangeTag: String) {
+                pendingBackupStartSec = startEpochSec
+                pendingBackupEndSec = endEpochSec
+                pendingBackupRangeTag = rangeTag
                 val stamp = LocalDateTime.now().format(timestampFmt)
-                exportDbLauncher.launch("aureola_backup_$stamp.db")
+                exportDbLauncher.launch("aureola_backup_${rangeTag}_$stamp.db")
+            }
+            override fun onMergeDatabase(startEpochSec: Long?, endEpochSec: Long?, rangeTag: String) {
+                pendingBackupStartSec = startEpochSec
+                pendingBackupEndSec = endEpochSec
+                pendingBackupRangeTag = rangeTag
+                mergeDbLauncher.launch(arrayOf("application/octet-stream", "*/*"))
             }
             override fun onImportDatabase() {
                 importDbLauncher.launch(arrayOf("application/octet-stream", "*/*"))
             }
-            override fun onExportCsvZip() {
+            override fun onExportCsvZip(startEpochSec: Long?, endEpochSec: Long?, rangeTag: String) {
+                pendingBackupStartSec = startEpochSec
+                pendingBackupEndSec = endEpochSec
+                pendingBackupRangeTag = rangeTag
                 val stamp = LocalDateTime.now().format(timestampFmt)
-                exportCsvLauncher.launch("aureola_health_csv_$stamp.zip")
+                exportCsvLauncher.launch("aureola_health_csv_${rangeTag}_$stamp.zip")
             }
             override fun onClearStatus() {
                 _backupStatus.value = ""
@@ -234,12 +290,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        container.ringRepository.refreshCurrentDate()
         container.deviceSession.setForeground(true)
         if (hasConnectPermission()) {
             container.ringRepository.autoConnectIfBound()
             if (container.ringRepository.keepAliveEnabled.value) {
                 RingKeepAliveService.start(this)
             }
+        }
+    }
+
+    private fun refreshLocalBackupSummary() {
+        lifecycleScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    LocalBackupManager.formatSummaryText(LocalBackupManager.inspectDatabase(container.database))
+                }.getOrElse { "读取失败：${it.message}" }
+            }
+            _localBackupSummary.value = text
         }
     }
 

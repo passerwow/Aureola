@@ -37,7 +37,7 @@ class DeviceSessionTest {
         override fun startScan() = Unit
         override fun stopScan() = Unit
 
-        override fun connect(mac: String) {
+        override fun connect(mac: String, autoConnect: Boolean) {
             connectedMacs.add(mac)
             connectionState.value = BleConnectionState.CONNECTING
         }

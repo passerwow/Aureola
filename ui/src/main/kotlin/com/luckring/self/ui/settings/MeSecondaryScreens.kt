@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -193,6 +195,7 @@ fun MeAppSettingsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MeDataBackupScreen(
     backupStatus: String,
@@ -201,12 +204,52 @@ fun MeDataBackupScreen(
     onBack: () -> Unit,
 ) {
     var showRestoreWarning by remember { mutableStateOf(false) }
+    var rangeMode by remember { mutableStateOf("ALL") } // ALL, 7D, 30D, CUSTOM
+    val today = remember { java.time.LocalDate.now() }
+    var startDateInput by remember { mutableStateOf(today.minusDays(6).toString()) }
+    var endDateInput by remember { mutableStateOf(today.toString()) }
+    var dateError by remember { mutableStateOf("") }
+    val localSummary by backupPort.localSummaryText.collectAsState()
+
+    LaunchedEffect(Unit) {
+        backupPort.onRefreshLocalSummary()
+    }
+
+    fun resolveBounds(): Triple<Long?, Long?, String>? {
+        val zone = java.time.ZoneId.systemDefault()
+        dateError = ""
+        return when (rangeMode) {
+            "ALL" -> Triple(null, null, "all")
+            "7D" -> {
+                val s = today.minusDays(6).atStartOfDay(zone).toEpochSecond()
+                val e = today.plusDays(1).atStartOfDay(zone).toEpochSecond()
+                Triple(s, e, "7d")
+            }
+            "30D" -> {
+                val s = today.minusDays(29).atStartOfDay(zone).toEpochSecond()
+                val e = today.plusDays(1).atStartOfDay(zone).toEpochSecond()
+                Triple(s, e, "30d")
+            }
+            else -> {
+                val startD = runCatching { java.time.LocalDate.parse(startDateInput.trim()) }.getOrNull()
+                val endD = runCatching { java.time.LocalDate.parse(endDateInput.trim()) }.getOrNull()
+                if (startD == null || endD == null || endD.isBefore(startD)) {
+                    dateError = "日期格式应为 YYYY-MM-DD，且结束日期不能早于开始日期"
+                    null
+                } else {
+                    val s = startD.atStartOfDay(zone).toEpochSecond()
+                    val e = endD.plusDays(1).atStartOfDay(zone).toEpochSecond()
+                    Triple(s, e, "${startD}_${endD}")
+                }
+            }
+        }
+    }
 
     if (showRestoreWarning) {
         AlertDialog(
             onDismissRequest = { showRestoreWarning = false },
-            title = { Text("确认恢复数据库") },
-            text = { Text("从备份文件恢复会覆盖当前本地健康数据库，并在恢复完成后自动重启应用以重新加载数据。建议先做一次当前备份。") },
+            title = { Text("确认全量覆盖恢复") },
+            text = { Text("全量覆盖会清空本机现有记录并整体替换为备份文件，完成后将自动重启应用。若只想补回某个时间段而不覆盖今天的新数据，建议改用「按所选时间合并导入」。") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -238,20 +281,108 @@ fun MeDataBackupScreen(
                 ExpressiveCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                     Column(
                         modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text("本地数据库备份与恢复", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("本机数据时间范围", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            TextButton(onClick = backupPort::onRefreshLocalSummary) { Text("刷新") }
+                        }
                         Text(
-                            text = "完整导出本地 SQLite 数据库（.db），换手机或重装应用后可原样恢复所有心率、血氧、HRV、睡眠、运动与皮温历史。",
+                            text = localSummary,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(onClick = backupPort::onExportDatabase, enabled = !backupBusy) {
+                    }
+                }
+            }
+
+            item {
+                ExpressiveCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("备份 / 合并 / 导出时间范围", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf("ALL" to "全部历史", "7D" to "近 7 天", "30D" to "近 30 天", "CUSTOM" to "自定义日期").forEach { (key, label) ->
+                                FilterChip(
+                                    selected = rangeMode == key,
+                                    onClick = {
+                                        rangeMode = key
+                                        dateError = ""
+                                    },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
+                        if (rangeMode == "CUSTOM") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = startDateInput,
+                                    onValueChange = { startDateInput = it },
+                                    label = { Text("开始日期", fontSize = 12.sp) },
+                                    placeholder = { Text("2026-12-08") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                OutlinedTextField(
+                                    value = endDateInput,
+                                    onValueChange = { endDateInput = it },
+                                    label = { Text("结束日期", fontSize = 12.sp) },
+                                    placeholder = { Text("2026-12-15") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (dateError.isNotEmpty()) {
+                                Text(dateError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                ExpressiveCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("本地数据库备份与导入", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "按上方所选时间范围导出 `.db` 备份；导入时推荐用「合并导入」，只把所选时间段的记录合入本机，不会盖掉今天或其他日期的新数据。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                onClick = {
+                                    resolveBounds()?.let { (s, e, tag) -> backupPort.onExportDatabase(s, e, tag) }
+                                },
+                                enabled = !backupBusy,
+                            ) {
                                 Text("备份数据库 (.db)")
                             }
+                            Button(
+                                onClick = {
+                                    resolveBounds()?.let { (s, e, tag) -> backupPort.onMergeDatabase(s, e, tag) }
+                                },
+                                enabled = !backupBusy,
+                            ) {
+                                Text("按所选时间合并导入")
+                            }
                             OutlinedButton(onClick = { showRestoreWarning = true }, enabled = !backupBusy) {
-                                Text("从备份恢复")
+                                Text("全量覆盖恢复")
                             }
                         }
                     }
@@ -266,11 +397,16 @@ fun MeDataBackupScreen(
                     ) {
                         Text("导出表格数据 (CSV 压缩包)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = "把全部健康数据表导出为带 UTF-8 编码的 CSV 打包文件（.zip），可直接用 Excel 或 Python 打开分析。",
+                            text = "把上方所选时间范围的健康记录导出为带 UTF-8 编码的 CSV 打包文件（.zip），可直接用 Excel 打开分析。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Button(onClick = backupPort::onExportCsvZip, enabled = !backupBusy) {
+                        Button(
+                            onClick = {
+                                resolveBounds()?.let { (s, e, tag) -> backupPort.onExportCsvZip(s, e, tag) }
+                            },
+                            enabled = !backupBusy,
+                        ) {
                             Text("导出 CSV (.zip)")
                         }
                     }
@@ -295,22 +431,6 @@ fun MeDataBackupScreen(
                             )
                             TextButton(onClick = backupPort::onClearStatus) { Text("清除") }
                         }
-                    }
-                }
-            }
-
-            item {
-                ExpressiveCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text("三方数据同步（Health Connect）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            text = "后续版本规划：支持在离线状态下将步数、心率与睡眠写入系统 Health Connect。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }

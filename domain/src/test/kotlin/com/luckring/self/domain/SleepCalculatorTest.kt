@@ -63,7 +63,7 @@ class SleepCalculatorTest {
 
     @Test
     fun `intermediate duration below 180 min and core below 120 min is INSUFFICIENT with null score`() {
-        // 100 min total, 80 min deep+light, 20 min awake -> L1 INSUFFICIENT
+        // 100 min in-bed span: 80 min deep+light, 20 min awake -> 80 min actual sleep -> L1 INSUFFICIENT
         val summary = SleepCalculator.summarize(
             listOf(
                 seg(0, 50, SleepStageType.LIGHT),
@@ -71,14 +71,15 @@ class SleepCalculatorTest {
                 seg(80, 100, SleepStageType.WAKEUP)
             )
         )!!
-        assertEquals(Duration.ofMinutes(100), summary.totalDuration)
+        assertEquals(Duration.ofMinutes(80), summary.totalDuration)
+        assertEquals(Duration.ofMinutes(20), summary.awakeDuration)
         assertEquals(SleepValidity.INSUFFICIENT, summary.validity)
         assertNull(summary.sleepScore)
     }
 
     @Test
     fun `valid threshold triggers on either deep plus light at least 120 min or total at least 180 min`() {
-        // 130 min total (<180), but deep+light = 120 min -> VALID
+        // 120 min actual sleep (<180), deep+light = 120 min -> VALID
         val byCore = SleepCalculator.summarize(
             listOf(
                 seg(0, 60, SleepStageType.DEEP),
@@ -89,14 +90,15 @@ class SleepCalculatorTest {
         assertEquals(SleepValidity.VALID, byCore.validity)
         assertNotNull(byCore.sleepScore)
 
-        // 180 min total (>=180), deep+light = 100 min (<120) -> VALID
+        // 180 min actual sleep (100m light + 80m REM, deep+light = 100 min < 120) -> VALID
         val byTotal = SleepCalculator.summarize(
             listOf(
                 seg(0, 60, SleepStageType.LIGHT),
-                seg(60, 140, SleepStageType.WAKEUP),
+                seg(60, 140, SleepStageType.MOVEMENT),
                 seg(140, 180, SleepStageType.LIGHT)
             )
         )!!
+        assertEquals(Duration.ofMinutes(180), byTotal.totalDuration)
         assertEquals(SleepValidity.VALID, byTotal.validity)
         assertNotNull(byTotal.sleepScore)
     }
@@ -123,7 +125,7 @@ class SleepCalculatorTest {
 
     @Test
     fun `REM is inferred from unattributed gap and MOVEMENT does not count as awake`() {
-        // Total 300 min: 60 deep + 150 light + 10 awake + 5 movement + 75 gap -> REM = 300 - 60 - 150 - 10 = 80 min
+        // 300 min in-bed: 60 deep + 150 light + 10 awake + 80 REM -> 290 min actual sleep
         val summary = SleepCalculator.summarize(
             listOf(
                 seg(0, 0, SleepStageType.START),
@@ -134,7 +136,7 @@ class SleepCalculatorTest {
                 seg(295, 300, SleepStageType.MOVEMENT)
             )
         )!!
-        assertEquals(Duration.ofMinutes(300), summary.totalDuration)
+        assertEquals(Duration.ofMinutes(290), summary.totalDuration)
         assertEquals(Duration.ofMinutes(80), summary.remDuration)
         assertEquals(1, summary.awakeCount)
         assertEquals(Duration.ofMinutes(10), summary.awakeDuration)

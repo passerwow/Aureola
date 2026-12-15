@@ -73,7 +73,7 @@ fun Spo2DetailScreen(
     onLoadDayDetail: suspend (LocalDate) -> Spo2DayDetailData,
 ) {
     val zone = remember { ZoneId.systemDefault() }
-    val todayDate = remember { LocalDate.now(zone) }
+    val todayDate = snapshot.currentDate
     val connected = connectionState == BleConnectionState.CONNECTED
 
     var period by remember { mutableStateOf(DetailPeriod.DAY) }

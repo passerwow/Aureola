@@ -1,9 +1,13 @@
 package com.luckring.self.ui.device.ring3d
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Pure-math procedural high-resolution 3D SmartRing lathe mesh.
@@ -35,11 +39,15 @@ private data class ProfilePoint(
 )
 
 object Ring3DMesh {
-    private const val RING_SEGMENTS = 128
-    private const val OUTER_RADIUS = 1.00f
-    private const val INNER_RADIUS = 0.795f
-    private const val HALF_HEIGHT = 0.345f
-    private const val BEVEL = 0.068f
+    private const val RING_SEGMENTS = 160
+    const val OUTER_RADIUS: Float = 1.00f
+    const val INNER_RADIUS: Float = 0.795f
+    const val HALF_HEIGHT: Float = 0.345f
+    const val BEVEL: Float = 0.068f
+    const val INNER_BEVEL: Float = BEVEL * 0.65f
+    val INNER_CIRCUMFERENCE: Float = (2.0 * PI * INNER_RADIUS).toFloat()
+    val INNER_WALL_HEIGHT: Float = 2f * (HALF_HEIGHT - INNER_BEVEL)
+    val INNER_ASPECT_RATIO: Float = INNER_CIRCUMFERENCE / INNER_WALL_HEIGHT
 
     fun build(ringSegments: Int = RING_SEGMENTS): RingMeshData {
         val profile = buildCrossSectionProfile()
@@ -51,18 +59,46 @@ object Ring3DMesh {
         var vOut = 0
         for (row in 0 until rows) {
             val p = profile[row]
+            val isInnerWall = p.materialId > 0.5f && abs(p.ny) < 0.05f
             for (col in 0 until cols) {
                 val u = col.toFloat() / ringSegments.toFloat()
                 val theta = (u * 2.0 * PI).toFloat()
                 val c = cos(theta)
                 val s = sin(theta)
 
-                vertices[vOut++] = p.r * c
+                var radius = p.r
+                var nx = p.nr * c
+                var ny = p.ny
+                var nz = p.nr * s
+
+                if (isInnerWall) {
+                    val dr = innerReliefDeltaR(u, p.v)
+                    radius = p.r + dr
+                    // Finite-difference physical derivatives (dr/ds, dr/dy) for crisp 3D dome & recess normals
+                    val epsU = 0.0008f
+                    val epsV = 0.005f
+                    val drDs = (innerReliefDeltaR(u + epsU, p.v) - innerReliefDeltaR(u - epsU, p.v)) /
+                        (2f * epsU * INNER_CIRCUMFERENCE)
+                    val drDy = (innerReliefDeltaR(u, (p.v - epsV).coerceIn(0f, 1f)) -
+                        innerReliefDeltaR(u, (p.v + epsV).coerceIn(0f, 1f))) /
+                        (2f * epsV * INNER_WALL_HEIGHT)
+
+                    // Inward normal: -rHat + (dr/ds)*thetaHat + (dr/dy)*yHat
+                    val rawNx = -c + drDs * (-s)
+                    val rawNy = drDy
+                    val rawNz = -s + drDs * c
+                    val nLen = sqrt(rawNx * rawNx + rawNy * rawNy + rawNz * rawNz).coerceAtLeast(1e-5f)
+                    nx = rawNx / nLen
+                    ny = rawNy / nLen
+                    nz = rawNz / nLen
+                }
+
+                vertices[vOut++] = radius * c
                 vertices[vOut++] = p.y
-                vertices[vOut++] = p.r * s
-                vertices[vOut++] = p.nr * c
-                vertices[vOut++] = p.ny
-                vertices[vOut++] = p.nr * s
+                vertices[vOut++] = radius * s
+                vertices[vOut++] = nx
+                vertices[vOut++] = ny
+                vertices[vOut++] = nz
                 vertices[vOut++] = u
                 vertices[vOut++] = p.v
                 vertices[vOut++] = p.materialId
@@ -139,8 +175,8 @@ object Ring3DMesh {
             addUnit(innerTopCenterR + innerBevel * nr, innerTopCenterY + innerBevel * ny, nr, ny, 0f, mat)
         }
 
-        // 5. Inner clear-resin PCB wall (top -> bottom, v = 0..1)
-        val innerSteps = 8
+        // 5. Inner clear-resin PCB wall (top -> bottom, v = 0..1) with high vertical density for 3D sensor domes
+        val innerSteps = 20
         for (i in 0..innerSteps) {
             val t = i.toFloat() / innerSteps
             val y = (HALF_HEIGHT - innerBevel) - t * 2f * (HALF_HEIGHT - innerBevel)
@@ -171,5 +207,65 @@ object Ring3DMesh {
         }
 
         return pts
+    }
+
+    /**
+     * Physical 3D inner-wall relief in true arc-length coordinates `(ds, dy)` so every circular
+     * component (charging puck, optical sensor domes) is a 1:1 circle with real depth.
+     * Negative deltaR protrudes inward toward the finger; positive deltaR recesses into the wall.
+     */
+    private fun innerReliefDeltaR(u: Float, v: Float): Float {
+        val edgeFade = smoothstep(0f, 0.10f, v) * smoothstep(0f, 0.10f, 1f - v)
+        if (edgeFade <= 0f) return 0f
+        var dr = 0f
+
+        // 1. Magnetic charging puck (u = 0.65): raised circular metallic rim + subtle center recess
+        run {
+            val ds = wrapDeltaU(u, 0.65f) * INNER_CIRCUMFERENCE
+            val dy = (v - 0.50f) * INNER_WALL_HEIGHT
+            val d = hypot(ds.toDouble(), dy.toDouble()).toFloat()
+            val outerDome = exp(-((d / 0.155f) * (d / 0.155f)).toDouble()).toFloat()
+            val innerDimple = exp(-((d / 0.068f) * (d / 0.068f)).toDouble()).toFloat()
+            dr += (-0.018f * outerDome + 0.011f * innerDimple)
+        }
+
+        // 2. Green PPG optical sensor dome (u = 0.768): smooth inward-protruding lens bump
+        run {
+            val ds = wrapDeltaU(u, 0.768f) * INNER_CIRCUMFERENCE
+            val dy = (v - 0.50f) * INNER_WALL_HEIGHT
+            val n = hypot((ds / 0.140f).toDouble(), (dy / 0.140f).toDouble()).toFloat()
+            dr -= 0.026f * exp(-(n * n).toDouble()).toFloat()
+        }
+
+        // 3. Golden photodiode rectangular window (u = 0.855): recessed optical cavity
+        run {
+            val ds = abs(wrapDeltaU(u, 0.855f) * INNER_CIRCUMFERENCE)
+            val dy = abs((v - 0.50f) * INNER_WALL_HEIGHT)
+            val boxDist = max(ds - 0.080f, dy - 0.095f)
+            val mask = 1f - smoothstep(-0.015f, 0.028f, boxDist)
+            dr += 0.011f * mask
+        }
+
+        // 4. Red/IR SpO2 optical lens dome (u = 0.925): smooth circular lens bump
+        run {
+            val ds = wrapDeltaU(u, 0.925f) * INNER_CIRCUMFERENCE
+            val dy = (v - 0.50f) * INNER_WALL_HEIGHT
+            val n = hypot((ds / 0.110f).toDouble(), (dy / 0.110f).toDouble()).toFloat()
+            dr -= 0.020f * exp(-(n * n).toDouble()).toFloat()
+        }
+
+        return dr * edgeFade
+    }
+
+    private fun wrapDeltaU(u: Float, centerU: Float): Float {
+        var d = (u - centerU) % 1f
+        if (d > 0.5f) d -= 1f
+        if (d < -0.5f) d += 1f
+        return d
+    }
+
+    private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
+        val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
     }
 }

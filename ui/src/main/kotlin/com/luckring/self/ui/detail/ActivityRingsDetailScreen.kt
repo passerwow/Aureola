@@ -68,7 +68,7 @@ fun ActivityRingsDetailScreen(
     onOpenVitalityDetail: () -> Unit,
 ) {
     val zone = remember { ZoneId.systemDefault() }
-    val todayDate = remember { LocalDate.now(zone) }
+    val todayDate = snapshot.currentDate
     val connected = connectionState == BleConnectionState.CONNECTED
     val goals = snapshot.goals
     val targets = remember(goals) { goals.toActivityTargets() }

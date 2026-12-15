@@ -64,6 +64,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +74,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private const val LOCAL_USER_ID = "local_self"
@@ -169,6 +172,7 @@ data class DashboardSnapshot(
     val weightHistory: List<WeightEntry> = emptyList(),
     val homeCardOrder: List<String> = UserPreferencesStore.DEFAULT_HOME_CARD_IDS,
     val syncStatus: SyncStatus = SyncStatus(),
+    val currentDate: LocalDate = LocalDate.now(),
 )
 
 /**
@@ -191,6 +195,9 @@ class RingRepository(
 
     private val _stepDeltaState = MutableStateFlow<Pair<Int, Instant?>>(0 to null)
     private var lastObservedTodaySteps: Int? = null
+    private val _currentDay = MutableStateFlow(LocalDate.now(zoneIdProvider()))
+    private var lastManualSyncMs: Long = 0L
+    private var syncSettleJob: Job? = null
 
     val boundDevicePrefs: StateFlow<BoundDevicePrefs?> = prefs.boundDevice.stateIn(
         scope = scope,
@@ -205,9 +212,8 @@ class RingRepository(
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val dashboardSnapshot: StateFlow<DashboardSnapshot> = run {
+    val dashboardSnapshot: StateFlow<DashboardSnapshot> = _currentDay.flatMapLatest { todayDate ->
         val zone = zoneIdProvider()
-        val todayDate = LocalDate.now(zone)
         val todayStartSec = PeriodAggregator.localDayStart(todayDate, zone).epochSecond
         val todayEndSec = todayStartSec + ONE_DAY_SECONDS
         val cardioWindowStartSec = PeriodAggregator.localDayStart(
@@ -226,17 +232,18 @@ class RingRepository(
             database.sleepDao().observeDaySummaries(LOCAL_USER_ID, trendWindowStartSec),
             database.spo2Dao().observeDaySummaries(LOCAL_USER_ID, trendWindowStartSec),
         ) { bound, sportDays, heartDays, sleepDays, spo2Days ->
-            val currentTodaySec = PeriodAggregator.localDayStart(LocalDate.now(zoneIdProvider()), zoneIdProvider()).epochSecond
             DashboardSnapshot(
                 boundDevice = bound,
-                todaySport = sportDays.lastOrNull { it.date == currentTodaySec } ?: sportDays.lastOrNull(),
-                todayHeart = heartDays.lastOrNull { it.date == currentTodaySec } ?: heartDays.lastOrNull(),
+                // Strict today match so midnight rollover resets rings to 0 instead of faking yesterday's totals.
+                todaySport = sportDays.lastOrNull { it.date == todayStartSec },
+                todayHeart = heartDays.lastOrNull { it.date == todayStartSec } ?: heartDays.lastOrNull(),
                 latestSleep = sleepDays.lastOrNull(),
-                todaySpo2 = spo2Days.lastOrNull { it.date == currentTodaySec } ?: spo2Days.lastOrNull(),
+                todaySpo2 = spo2Days.lastOrNull { it.date == todayStartSec } ?: spo2Days.lastOrNull(),
                 recentSports = sportDays,
                 recentHearts = heartDays,
                 recentSleeps = sleepDays,
                 recentSpo2s = spo2Days,
+                currentDate = todayDate,
             )
         }
 
@@ -360,13 +367,14 @@ class RingRepository(
                 rawRingProgress = rawProgress,
                 cardioLoad = pc.cardioLoad,
                 syncStatus = pc.sync,
+                currentDate = todayDate,
             )
-        }.stateIn(
-            scope = scope,
-            started = SharingStarted.Eagerly,
-            initialValue = DashboardSnapshot(),
-        )
-    }
+        }
+    }.stateIn(
+        scope = scope,
+        started = SharingStarted.Eagerly,
+        initialValue = DashboardSnapshot(),
+    )
 
     val wearStatus: StateFlow<WearStatusSnapshot> = run {
         val bleWearFlow = combine(
@@ -457,6 +465,41 @@ class RingRepository(
                 handleRingEvent(event)
             }
         }
+        // Watch for local midnight rollover while the keep-alive process remains alive overnight.
+        scope.launch {
+            while (isActive) {
+                delay(60_000L)
+                refreshCurrentDate()
+            }
+        }
+        // Automatically pull missed sleep/health history after reconnect (60s cooldown).
+        scope.launch {
+            var lastAutoSyncMs = 0L
+            session.connectionState.collect { state ->
+                if (state == BleConnectionState.CONNECTED) {
+                    refreshCurrentDate()
+                    val nowMs = clockInstant().toEpochMilli()
+                    if (nowMs - lastAutoSyncMs >= 60_000L) {
+                        lastAutoSyncMs = nowMs
+                        delay(1_200L)
+                        if (session.connectionState.value == BleConnectionState.CONNECTED) {
+                            logger.log("SYNC", "post-connect auto history sync")
+                            requestHistorySync()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Refreshes the reactive date anchor so midnight rollover immediately switches Room day queries. */
+    fun refreshCurrentDate() {
+        val nowDate = LocalDate.now(zoneIdProvider())
+        if (_currentDay.value != nowDate) {
+            lastObservedTodaySteps = null
+            _currentDay.value = nowDate
+            logger.log("DATA", "midnight rollover -> switched active date to $nowDate")
+        }
     }
 
     fun bindAndConnect(mac: String, name: String, devType: Int) {
@@ -505,12 +548,26 @@ class RingRepository(
     }
 
     fun requestHistorySync() {
+        refreshCurrentDate()
         if (session.connectionState.value != BleConnectionState.CONNECTED) {
             _syncStatus.value = _syncStatus.value.copy(isSyncing = false, message = "未连接，无法同步")
             return
         }
+        val nowMs = clockInstant().toEpochMilli()
+        if (nowMs - lastManualSyncMs < 5_000L && _syncStatus.value.isSyncing) {
+            logger.log("SYNC", "debounced duplicate manual history sync")
+            return
+        }
+        lastManualSyncMs = nowMs
         _syncStatus.value = _syncStatus.value.copy(isSyncing = true, message = "正在向戒指拉取历史数据...")
         session.requestHistorySync()
+        syncSettleJob?.cancel()
+        syncSettleJob = scope.launch {
+            delay(5_000L)
+            if (_syncStatus.value.isSyncing) {
+                markSynced("同步完成（暂无新数据）")
+            }
+        }
     }
 
     fun reconnectBound() {

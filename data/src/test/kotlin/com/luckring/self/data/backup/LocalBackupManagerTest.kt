@@ -22,4 +22,33 @@ class LocalBackupManagerTest {
         assertEquals("a,b,123", LocalBackupManager.formatCsvRow(listOf("a", "b", "123")))
         assertEquals("\"a,b\",\"he said \"\"hi\"\"\",\"line1\nline2\"", LocalBackupManager.formatCsvRow(listOf("a,b", "he said \"hi\"", "line1\nline2")))
     }
+
+    @Test
+    fun `buildTimeRangeWhereClause handles unbounded half-bounded and full time ranges`() {
+        assertEquals("", LocalBackupManager.buildTimeRangeWhereClause("time", null, null))
+        assertEquals(" WHERE time >= 1000", LocalBackupManager.buildTimeRangeWhereClause("time", 1000L, null))
+        assertEquals(" WHERE date < 2000", LocalBackupManager.buildTimeRangeWhereClause("date", null, 2000L))
+        assertEquals(
+            " WHERE startTime >= 1000 AND startTime < 2000",
+            LocalBackupManager.buildTimeRangeWhereClause("startTime", 1000L, 2000L),
+        )
+    }
+
+    @Test
+    fun `formatSummaryText formats empty and populated backup summaries with exact local timestamps`() {
+        val empty = BackupSummary(null, null, 0, 0, 0, 0)
+        assertEquals("暂无本地健康记录", LocalBackupManager.formatSummaryText(empty, java.time.ZoneId.of("Asia/Shanghai")))
+
+        val populated = BackupSummary(
+            earliestEpochSec = 1797177600L, // 2026-12-14 00:00 CST
+            latestEpochSec = 1797290520L, // 2026-12-15 07:22 CST
+            totalRows = 250,
+            heartRows = 120,
+            sleepDays = 2,
+            sportRows = 30,
+        )
+        val text = LocalBackupManager.formatSummaryText(populated, java.time.ZoneId.of("Asia/Shanghai"))
+        assertTrue(text.contains("2026-12-14 00:00 ~ 2026-12-15 07:22"))
+        assertTrue(text.contains("共 250 条记录"))
+    }
 }

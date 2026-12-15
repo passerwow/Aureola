@@ -107,7 +107,7 @@ fun HeartRateDetailScreen(
     onLoadDayDetail: suspend (LocalDate) -> HeartDayDetailData,
 ) {
     val zone = remember { ZoneId.systemDefault() }
-    val todayDate = remember { LocalDate.now(zone) }
+    val todayDate = snapshot.currentDate
     val connected = connectionState == BleConnectionState.CONNECTED
     val userAge = UnitFormatter.calculateAgeYears(snapshot.userProfile.birthYear, todayDate.year)
 

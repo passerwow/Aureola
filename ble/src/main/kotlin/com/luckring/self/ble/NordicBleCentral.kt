@@ -167,16 +167,17 @@ internal class NordicBleCentral(
         log("SCAN", "stopScan (found=${discoveredMap.size})")
     }
 
-    override fun connect(mac: String) {
+    override fun connect(mac: String, autoConnect: Boolean) {
         val device = adapter?.getRemoteDevice(mac) ?: run {
             log("CONN", "BluetoothAdapter unavailable for connect($mac)")
             return
         }
-        log("CONN", "connect($mac) bondState=${device.bondState}")
-        gattManager.connect(device)
-            .useAutoConnect(false)
-            .retry(2, 200)
-            .enqueue()
+        log("CONN", "connect($mac, autoConnect=$autoConnect) bondState=${device.bondState}")
+        val req = gattManager.connect(device).useAutoConnect(autoConnect)
+        if (!autoConnect) {
+            req.retry(2, 200)
+        }
+        req.enqueue()
     }
 
     override fun disconnect() {

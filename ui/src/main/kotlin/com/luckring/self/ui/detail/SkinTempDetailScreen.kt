@@ -70,7 +70,7 @@ fun SkinTempDetailScreen(
     onLoadDayDetail: suspend (LocalDate) -> TempDayDetailData,
 ) {
     val zone = remember { ZoneId.systemDefault() }
-    val todayDate = remember { LocalDate.now(zone) }
+    val todayDate = snapshot.currentDate
     val connected = connectionState == BleConnectionState.CONNECTED
     val fahrenheit = snapshot.userProfile.unitTemp == 1
     val unitStr = if (fahrenheit) "°F" else "°C"

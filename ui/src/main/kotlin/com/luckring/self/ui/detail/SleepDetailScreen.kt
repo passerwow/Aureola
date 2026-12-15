@@ -71,7 +71,7 @@ fun SleepDetailScreen(
     onLoadSleepSegments: suspend (Long) -> List<SleepDataTb>,
 ) {
     val zone = remember { ZoneId.systemDefault() }
-    val todayDate = remember { LocalDate.now(zone) }
+    val todayDate = snapshot.currentDate
     val sleepsByDate = remember(snapshot.recentSleeps) {
         snapshot.recentSleeps.associateBy { Instant.ofEpochSecond(it.date).atZone(zone).toLocalDate() }
     }

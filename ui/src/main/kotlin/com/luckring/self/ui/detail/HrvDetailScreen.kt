@@ -63,7 +63,7 @@ fun HrvDetailScreen(
     onLoadDayDetail: suspend (LocalDate) -> HrvDayDetailData,
 ) {
     val zone = remember { ZoneId.systemDefault() }
-    val todayDate = remember { LocalDate.now(zone) }
+    val todayDate = snapshot.currentDate
     val connected = connectionState == BleConnectionState.CONNECTED
 
     var period by remember { mutableStateOf(DetailPeriod.DAY) }

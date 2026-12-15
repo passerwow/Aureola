@@ -181,7 +181,7 @@ fun AddDeviceScreen(
  * Writes custom intervals (5/10/15/30/60 min) and displays the ring's read-back echo.
  */
 internal fun parseCustomMonitorInterval(input: String, fallback: Int): Int =
-    input.trim().toIntOrNull()?.takeIf { it > 0 }?.coerceIn(1, 240) ?: fallback.coerceIn(1, 240)
+    input.trim().toIntOrNull()?.takeIf { it > 0 }?.coerceIn(5, 240) ?: fallback.coerceIn(5, 240)
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -196,7 +196,9 @@ fun DeviceHealthSettingsScreen(
     var spo2Enabled by remember { mutableStateOf(autoMonitorConfig?.spo2Enabled ?: false) }
     var intervalMin by remember { mutableIntStateOf(autoMonitorConfig?.intervalMinutes ?: 30) }
     var customIntervalInput by remember { mutableStateOf((autoMonitorConfig?.intervalMinutes ?: 30).toString()) }
+    var pendingRequestedMin by remember { mutableStateOf<Int?>(null) }
     var feedback by remember { mutableStateOf("") }
+    var feedbackIsWarning by remember { mutableStateOf(false) }
 
     LaunchedEffect(autoMonitorConfig) {
         if (autoMonitorConfig != null) {
@@ -204,6 +206,17 @@ fun DeviceHealthSettingsScreen(
             spo2Enabled = autoMonitorConfig.spo2Enabled
             intervalMin = autoMonitorConfig.intervalMinutes
             customIntervalInput = autoMonitorConfig.intervalMinutes.toString()
+            val req = pendingRequestedMin
+            if (req != null) {
+                pendingRequestedMin = null
+                if (autoMonitorConfig.intervalMinutes == req) {
+                    feedbackIsWarning = false
+                    feedback = "戒指已回读确认：每 ${autoMonitorConfig.intervalMinutes} 分钟自动监测生效"
+                } else {
+                    feedbackIsWarning = true
+                    feedback = "注意：你下发了 $req 分钟，但戒指固件自动生效为 ${autoMonitorConfig.intervalMinutes} 分钟（受硬件档位限制）"
+                }
+            }
         }
     }
 
@@ -230,7 +243,7 @@ fun DeviceHealthSettingsScreen(
                     ) {
                         Text("自动健康监测频率", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = "原厂软件把自动测心率锁在 30~60 分钟，这里既可以直接点快捷档位，也可以自己填任意分钟数（1~240 分钟）。自动心率和 HRV 共用这个间隔，写入后会自动从戒指读回确认。",
+                            text = "原厂软件把自动测心率锁在 30~60 分钟，这里既可以点快捷档位，也可以填 5~240 之间的任意分钟数（低于 5 分钟会被戒指固件拒绝并退回 30 分钟）。写入后会自动从戒指回读确认。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -285,10 +298,10 @@ fun DeviceHealthSettingsScreen(
                             onValueChange = { raw ->
                                 val digits = raw.filter(Char::isDigit).take(3)
                                 customIntervalInput = digits
-                                digits.toIntOrNull()?.takeIf { it in 1..240 }?.let { intervalMin = it }
+                                digits.toIntOrNull()?.takeIf { it in 5..240 }?.let { intervalMin = it }
                             },
-                            label = { Text("自定义时间（1~240 分钟）") },
-                            supportingText = { Text("可填任意整数，如 1、3、20、45；间隔越短采样越密，也会更耗电") },
+                            label = { Text("自定义时间（5~240 分钟）") },
+                            supportingText = { Text("戒指固件最低支持 5 分钟（如 5、10、20、45）；间隔越短采样越密、耗电越高") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth(),
@@ -300,6 +313,8 @@ fun DeviceHealthSettingsScreen(
                                     val finalMin = parseCustomMonitorInterval(customIntervalInput, intervalMin)
                                     intervalMin = finalMin
                                     customIntervalInput = finalMin.toString()
+                                    pendingRequestedMin = finalMin
+                                    feedbackIsWarning = false
                                     onApplyConfig(
                                         AutoMonitorConfig(
                                             hrEnabled = hrEnabled,
@@ -316,6 +331,8 @@ fun DeviceHealthSettingsScreen(
                             }
                             OutlinedButton(
                                 onClick = {
+                                    pendingRequestedMin = null
+                                    feedbackIsWarning = false
                                     onRefreshFromRing()
                                     feedback = "已向戒指请求回读当前配置"
                                 },
@@ -326,7 +343,11 @@ fun DeviceHealthSettingsScreen(
                         }
 
                         if (feedback.isNotEmpty()) {
-                            Text(feedback, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = feedback,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (feedbackIsWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            )
                         }
                     }
                 }

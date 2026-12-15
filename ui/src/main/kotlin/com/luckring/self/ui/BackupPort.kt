@@ -8,8 +8,11 @@ import kotlinx.coroutines.flow.StateFlow
 interface BackupPort {
     val statusMessage: StateFlow<String>
     val busy: StateFlow<Boolean>
-    fun onExportDatabase()
+    val localSummaryText: StateFlow<String>
+    fun onRefreshLocalSummary()
+    fun onExportDatabase(startEpochSec: Long? = null, endEpochSec: Long? = null, rangeTag: String = "all")
+    fun onMergeDatabase(startEpochSec: Long? = null, endEpochSec: Long? = null, rangeTag: String = "all")
     fun onImportDatabase()
-    fun onExportCsvZip()
+    fun onExportCsvZip(startEpochSec: Long? = null, endEpochSec: Long? = null, rangeTag: String = "all")
     fun onClearStatus()
 }

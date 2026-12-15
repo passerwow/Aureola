@@ -98,7 +98,7 @@ class SleepEventMapperTest {
         assertEquals(45, nights[0].napMinutes)
 
         val summary = SleepCalculator.summarize(nights[0].segments)!!
-        assertEquals(480L, summary.totalDuration.toMinutes())
+        assertEquals(460L, summary.totalDuration.toMinutes())
         assertEquals(20L, summary.awakeDuration.toMinutes())
         assertEquals(1, summary.awakeCount)
         assertEquals(120L, summary.deepDuration.toMinutes())
@@ -141,7 +141,7 @@ class SleepEventMapperTest {
         val summary = SleepCalculator.summarize(merged.segments)!!
         assertEquals(atLocal(2026, 12, 15, 2, 18), summary.startTime)
         assertEquals(atLocal(2026, 12, 15, 7, 22), summary.endTime)
-        assertEquals(304L, summary.totalDuration.toMinutes())
+        assertEquals(274L, summary.totalDuration.toMinutes())
         assertEquals(102L, summary.deepDuration.toMinutes())
         assertEquals(162L, summary.lightDuration.toMinutes())
         assertEquals(10L, summary.remDuration.toMinutes())
@@ -201,7 +201,7 @@ class SleepEventMapperTest {
         val mergedOnce = SleepEventMapper.mergeWithExisting(part1.dateEpochSec, part1.segments, part2.segments, shanghai)
         val mergedAgain = SleepEventMapper.mergeWithExisting(part1.dateEpochSec, mergedOnce.segments, part2.segments, shanghai)
         val summary = SleepCalculator.summarize(mergedAgain.segments)!!
-        assertEquals(304L, summary.totalDuration.toMinutes())
+        assertEquals(274L, summary.totalDuration.toMinutes())
         assertEquals(30L, summary.awakeDuration.toMinutes())
         assertEquals(1, summary.awakeCount)
     }
@@ -227,7 +227,7 @@ class SleepEventMapperTest {
         val summary = SleepCalculator.summarize(merged.segments)!!
         assertEquals(atLocal(2026, 12, 15, 2, 18), summary.startTime)
         assertEquals(atLocal(2026, 12, 15, 7, 22), summary.endTime)
-        assertEquals(304L, summary.totalDuration.toMinutes())
+        assertEquals(274L, summary.totalDuration.toMinutes())
         assertEquals(30L, summary.awakeDuration.toMinutes())
     }
 
@@ -258,7 +258,7 @@ class SleepEventMapperTest {
             shanghai,
         )
         val summary = SleepCalculator.summarize(merged.segments)!!
-        assertEquals(450L, summary.totalDuration.toMinutes())
+        assertEquals(435L, summary.totalDuration.toMinutes())
         assertEquals(15L, summary.awakeDuration.toMinutes())
         assertEquals(SleepValidity.VALID, summary.validity)
     }

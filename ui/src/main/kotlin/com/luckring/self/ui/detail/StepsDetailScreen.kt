@@ -78,7 +78,7 @@ fun StepsDetailScreen(
     onLoadDayDetail: suspend (LocalDate) -> SportDayDetailData,
 ) {
     val zone = remember { ZoneId.systemDefault() }
-    val todayDate = remember { LocalDate.now(zone) }
+    val todayDate = snapshot.currentDate
     val connected = connectionState == BleConnectionState.CONNECTED
     val imperialDist = snapshot.userProfile.unitDistance == 1
     val goals = snapshot.goals

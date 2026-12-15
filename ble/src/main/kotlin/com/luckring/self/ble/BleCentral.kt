@@ -14,7 +14,7 @@ interface BleCentral {
 
     fun startScan()
     fun stopScan()
-    fun connect(mac: String)
+    fun connect(mac: String, autoConnect: Boolean = false)
     fun disconnect()
     suspend fun writePacket(packet: ByteArray): Boolean
 }

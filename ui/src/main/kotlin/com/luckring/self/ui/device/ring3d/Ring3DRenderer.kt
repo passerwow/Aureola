@@ -13,7 +13,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.ShortBuffer
-import kotlin.math.sin
+import kotlin.math.exp
 
 /**
  * Dedicated EGL14 + OpenGL ES 3.0 renderer bound to a Compose-friendly [SurfaceTexture].
@@ -49,6 +49,8 @@ class Ring3DRenderer(
     private var ibo = 0
     private var innerTexId = 0
     private var indexCount = 0
+
+    private var startTimeNs = System.nanoTime()
 
     private val modelMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
@@ -258,8 +260,22 @@ class Ring3DRenderer(
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(program, "uModel"), 1, false, modelMatrix, 0)
         GLES30.glUniform3f(GLES30.glGetUniformLocation(program, "uCameraPos"), 0f, camY, camDist)
 
-        val pulse = if (ledActive) (0.78f + 0.22f * sin(frameIdx * 0.055f)) else 0.18f
-        GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "uLedPulse"), pulse)
+        val elapsedSec = (System.nanoTime() - startTimeNs) / 1_000_000_000f
+        val (greenLed, redLed) = if (ledActive) {
+            // Intermittent PPG double-flash green heartbeat (2.4s cycle) + alternating SpO2 ruby-red pulse (4.0s cycle)
+            val gPhase = elapsedSec % 2.4f
+            val g1 = exp(-(((gPhase - 0.09f) / 0.055f) * ((gPhase - 0.09f) / 0.055f)).toDouble()).toFloat()
+            val g2 = exp(-(((gPhase - 0.31f) / 0.065f) * ((gPhase - 0.31f) / 0.065f)).toDouble()).toFloat() * 0.85f
+            val gVal = (g1 + g2).coerceIn(0f, 1f)
+
+            val rPhase = (elapsedSec + 1.2f) % 4.0f
+            val rVal = exp(-(((rPhase - 0.35f) / 0.14f) * ((rPhase - 0.35f) / 0.14f)).toDouble()).toFloat().coerceIn(0f, 1f)
+            gVal to rVal
+        } else {
+            0f to 0f
+        }
+        GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "uGreenLed"), greenLed)
+        GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "uRedLed"), redLed)
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, innerTexId)
@@ -348,6 +364,8 @@ class Ring3DRenderer(
 
             varying vec3 vWorldPos;
             varying vec3 vWorldNormal;
+            varying vec3 vWorldTangent;
+            varying vec3 vWorldBitangent;
             varying vec2 vUv;
             varying float vMatId;
 
@@ -355,6 +373,10 @@ class Ring3DRenderer(
                 vec4 wp = uModel * vec4(aPos, 1.0);
                 vWorldPos = wp.xyz;
                 vWorldNormal = normalize((uModel * vec4(aNormal, 0.0)).xyz);
+                vec3 localT = normalize(vec3(-aPos.z, 0.0, aPos.x) + vec3(1e-5, 0.0, 0.0));
+                vec3 localB = vec3(0.0, -1.0, 0.0);
+                vWorldTangent = normalize((uModel * vec4(localT, 0.0)).xyz);
+                vWorldBitangent = normalize((uModel * vec4(localB, 0.0)).xyz);
                 vUv = aUv;
                 vMatId = aMatId;
                 gl_Position = uMvp * vec4(aPos, 1.0);
@@ -367,12 +389,15 @@ class Ring3DRenderer(
 
             varying vec3 vWorldPos;
             varying vec3 vWorldNormal;
+            varying vec3 vWorldTangent;
+            varying vec3 vWorldBitangent;
             varying vec2 vUv;
             varying float vMatId;
 
             uniform vec3 uCameraPos;
             uniform sampler2D uInnerTex;
-            uniform float uLedPulse;
+            uniform float uGreenLed;
+            uniform float uRedLed;
 
             // High-contrast studio softbox reflection map for mirror-polished PVD gunmetal titanium
             vec3 sampleStudioEnv(vec3 r) {
@@ -426,19 +451,45 @@ class Ring3DRenderer(
                     color = pow(clamp(color * 1.48, 0.0, 1.0), vec3(0.95));
                     gl_FragColor = vec4(color, 1.0);
                 } else {
-                    // Smoked clear-resin inner liner with glass clear-coat & vivid optical LED bloom
-                    vec3 tex = texture2D(uInnerTex, vUv).rgb;
-                    float greenMask = smoothstep(0.28, 0.80, tex.g - max(tex.r, tex.b) * 0.70);
-                    float redMask = smoothstep(0.34, 0.82, tex.r - max(tex.g, tex.b) * 0.70);
-                    float silverMask = smoothstep(0.62, 0.88, min(tex.r, min(tex.g, tex.b)));
-                    float diff = 0.42 + 0.58 * max(dot(N, L1), 0.0);
-                    float clearCoat = pow(max(dot(N, H1), 0.0), 96.0) * 0.62 + fresnel * 0.42;
-                    float puckSpec = pow(max(dot(N, H2), 0.0), 40.0) * silverMask * 0.45;
-                    vec3 emissive = vec3(0.14, 1.0, 0.44) * greenMask * (1.15 * uLedPulse)
-                                  + vec3(1.0, 0.22, 0.18) * redMask * (0.68 * uLedPulse);
+                    // Smoked clear-resin inner liner with optical parallax depth, 3D dome shading & intermittent LEDs
+                    vec3 T = normalize(vWorldTangent);
+                    vec3 B = normalize(vWorldBitangent);
+                    // Parallax offset makes PCB traces & chips sit physically recessed beneath the clear resin
+                    float vt = dot(V, T);
+                    float vb = dot(V, B);
+                    vec2 pcbUv = vec2(fract(vUv.x - vt * 0.0085), clamp(vUv.y + vb * 0.058, 0.01, 0.99));
+                    vec3 tex = texture2D(uInnerTex, pcbUv).rgb;
+
+                    float silverMask = smoothstep(0.60, 0.86, min(tex.r, min(tex.g, tex.b)));
+                    float goldMask = smoothstep(0.18, 0.45, tex.r - tex.b) * smoothstep(0.42, 0.72, tex.g);
+                    float edgeAo = smoothstep(0.0, 0.14, vUv.y) * smoothstep(0.0, 0.14, 1.0 - vUv.y);
+                    float diff = (0.34 + 0.66 * max(dot(N, L1), 0.0) + 0.22 * max(dot(N, L2), 0.0)) * (0.68 + 0.32 * edgeAo);
+
+                    // Clear curved epoxy top-coat Fresnel & sharp specular roll over 3D sensor domes
+                    vec3 R = reflect(-V, N);
+                    vec3 coatEnv = sampleStudioEnv(R) * (0.14 + 0.36 * fresnel);
+                    float clearCoat = pow(max(dot(N, H1), 0.0), 120.0) * 0.75 + pow(max(dot(N, H2), 0.0), 64.0) * 0.28;
+                    float metalSpec = pow(max(dot(N, H1), 0.0), 48.0) * (silverMask * 0.55 + goldMask * 0.42);
+
+                    // Procedural circular intermittent PPG Green & SpO2 Red/IR emitters in physical aspect (8.303:1)
+                    vec2 ledUv = mix(vUv, pcbUv, 0.65);
+                    float dG1 = length(vec2((fract(ledUv.x - 0.758 + 0.5) - 0.5) * 8.303, ledUv.y - 0.43));
+                    float dG2 = length(vec2((fract(ledUv.x - 0.778 + 0.5) - 0.5) * 8.303, ledUv.y - 0.57));
+                    float gCore = exp(-dG1 * dG1 * 180.0) + exp(-dG2 * dG2 * 180.0);
+                    float gHalo = exp(-dG1 * dG1 * 14.0) + exp(-dG2 * dG2 * 14.0);
+                    vec3 greenEmit = (vec3(0.75, 1.0, 0.85) * gCore * 1.45 + vec3(0.08, 0.98, 0.38) * gHalo * 0.72) * uGreenLed;
+
+                    float dR1 = length(vec2((fract(ledUv.x - 0.918 + 0.5) - 0.5) * 8.303, ledUv.y - 0.45));
+                    float dR2 = length(vec2((fract(ledUv.x - 0.932 + 0.5) - 0.5) * 8.303, ledUv.y - 0.56));
+                    float rCore = exp(-dR1 * dR1 * 210.0) + exp(-dR2 * dR2 * 230.0);
+                    float rHalo = exp(-dR1 * dR1 * 18.0) + exp(-dR2 * dR2 * 20.0);
+                    vec3 redEmit = (vec3(1.0, 0.72, 0.68) * rCore * 1.35 + vec3(0.98, 0.14, 0.12) * rHalo * 0.62) * uRedLed;
+
                     vec3 color = tex * diff
-                               + vec3(0.82, 0.87, 0.94) * (clearCoat + puckSpec)
-                               + emissive;
+                               + coatEnv
+                               + vec3(0.86, 0.91, 0.98) * (clearCoat + metalSpec)
+                               + greenEmit
+                               + redEmit;
                     gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
                 }
             }

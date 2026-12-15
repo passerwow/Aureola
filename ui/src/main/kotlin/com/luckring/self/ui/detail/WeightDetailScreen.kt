@@ -73,7 +73,7 @@ fun WeightDetailScreen(
     onRecordWeight: (Float) -> Unit,
 ) {
     val zone = remember { ZoneId.systemDefault() }
-    val todayDate = remember { LocalDate.now(zone) }
+    val todayDate = snapshot.currentDate
     val profile = snapshot.userProfile
     val imperial = profile.unitWeight == 1
     val unitStr = if (imperial) "lb" else "kg"

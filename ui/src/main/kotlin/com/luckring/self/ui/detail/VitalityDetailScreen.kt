@@ -65,7 +65,7 @@ fun VitalityDetailScreen(
     onBack: () -> Unit,
 ) {
     val zone = remember { ZoneId.systemDefault() }
-    val todayDate = remember { LocalDate.now(zone) }
+    val todayDate = snapshot.currentDate
     val userAge = UnitFormatter.calculateAgeYears(snapshot.userProfile.birthYear, todayDate.year)
     val maxHr = 220 - userAge
 

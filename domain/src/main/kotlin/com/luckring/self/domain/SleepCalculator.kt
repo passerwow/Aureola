@@ -107,7 +107,7 @@ object SleepCalculator {
         val startTime = merged.firstOrNull { it.stage == SleepStageType.START }?.startTime
             ?: merged.first().startTime
         val endTime = merged.maxOf { it.endTime }
-        val totalDuration = Duration.between(startTime, endTime).let {
+        val inBedSpan = Duration.between(startTime, endTime).let {
             if (it.isNegative) Duration.ZERO else it
         }
 
@@ -133,8 +133,10 @@ object SleepCalculator {
         }
 
         // Spec 6.3.1: firmware often omits REM, so infer remaining time clamped at >= 0.
-        val inferredRem = totalDuration.minus(deepDuration).minus(lightDuration).minus(awakeDuration)
+        val inferredRem = inBedSpan.minus(deepDuration).minus(lightDuration).minus(awakeDuration)
         val remDuration = if (inferredRem.isNegative) Duration.ZERO else inferredRem
+        // Actual asleep duration excludes mid-night awake gaps (matches Xiaomi Health convention).
+        val totalDuration = deepDuration.plus(lightDuration).plus(remDuration)
 
         val validity = classifyValidity(totalDuration, deepDuration, lightDuration)
         val sleepScore = if (validity == SleepValidity.VALID) {

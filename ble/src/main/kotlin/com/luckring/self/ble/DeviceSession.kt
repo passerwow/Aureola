@@ -376,21 +376,21 @@ class DeviceSession(
 
     private fun scheduleAutoReconnect(mac: String) {
         if (reconnectJob?.isActive == true) return
-        if (reconnectAttempt >= maxAutoReconnectAttempts) {
-            _reconnectStatus.value = "自动重连已达上限，请手动连接"
-            logger.log("CONN", "auto-reconnect exhausted ($maxAutoReconnectAttempts attempts) for $mac")
-            return
-        }
+        val usePassiveAutoConnect = reconnectAttempt >= 3
         val delayMs = autoReconnectBackoffMs[minOf(reconnectAttempt, autoReconnectBackoffMs.lastIndex)]
         reconnectAttempt++
         val attemptNum = reconnectAttempt
-        _reconnectStatus.value = "自动重连中（第 $attemptNum 次，${delayMs / 1000}秒后）"
-        logger.log("CONN", "schedule auto-reconnect #$attemptNum for $mac in ${delayMs}ms")
+        _reconnectStatus.value = if (usePassiveAutoConnect) {
+            "后台等待戒指靠近自动回连…"
+        } else {
+            "自动重连中（第 $attemptNum 次，${delayMs / 1000}秒后）"
+        }
+        logger.log("CONN", "schedule auto-reconnect #$attemptNum (autoConnect=$usePassiveAutoConnect) for $mac in ${delayMs}ms")
         reconnectJob = scope.launch {
             sleeper(delayMs)
             if (!userInitiatedDisconnect && currentMac == mac && _connectionState.value == BleConnectionState.DISCONNECTED) {
-                logger.log("CONN", "executing auto-reconnect #$attemptNum for $mac")
-                central.connect(mac)
+                logger.log("CONN", "executing auto-reconnect #$attemptNum (autoConnect=$usePassiveAutoConnect) for $mac")
+                central.connect(mac, autoConnect = usePassiveAutoConnect)
             }
         }
     }
@@ -749,12 +749,7 @@ class DeviceSession(
             if (frame.dataType == DataType.SLEEP) {
                 heartbeatMonitor.onHeartbeatAck()
             } else {
-                if (frame.dataType == DataType.SLEEP) {
-            // Ring replied to our SLEEP_SYNC (type=6) heartbeat with a sleep frame -> link is alive.
-            heartbeatMonitor.onHeartbeatAck()
-        } else {
-            heartbeatMonitor.onDataReceived(frame.dataType)
-        }
+                heartbeatMonitor.onDataReceived(frame.dataType)
             }
             val status = frame.data.firstOrNull() ?: 0
             _events.tryEmit(RingEvent.AckReceived(frame.dataType, status))
